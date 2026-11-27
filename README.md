@@ -96,6 +96,10 @@ pnpm build:linux deb --x64
 - **macOS**: `.pkg`
 - **Linux**: `.deb`, `.rpm`, `.pkg.tar.xz` (pacman)
 
+### NixOS
+
+Koala Clash isn't packaged in nixpkgs, but there's a community-maintained flake: [koala-clash-nix](https://github.com/endotrizine/koala-clash-nix). It provides a package and a NixOS module with TUN mode support out of the box (no root required).
+
 ## Credits
 
 Based on [Sparkle](https://github.com/xishang0128/sparkle) by [xishang0128](https://github.com/xishang0128).
