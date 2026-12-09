@@ -282,15 +282,19 @@ const resolveEnableLoopback = () =>
     file: 'enableLoopback.exe',
     downloadURL: `https://github.com/Kuingsmile/uwp-tool/releases/download/latest/enableLoopback.exe`
   })
-const resolveSparkleService = () => {
+// Koala Clash's fork of sparkle-service, at a tagged release: the rolling pre-release tag upstream
+// changed its auth while the client stayed behind (#105)
+const SERVICE_REPO = 'coolcoala/sparkle-service'
+const SERVICE_TAG = 'v0.4.0-koala.1'
+const resolveService = () => {
   const map = {
-    'win32-x64': 'sparkle-service-windows-amd64-v1',
-    'win32-ia32': 'sparkle-service-windows-386',
-    'win32-arm64': 'sparkle-service-windows-arm64',
-    'darwin-x64': 'sparkle-service-darwin-amd64-v1',
-    'darwin-arm64': 'sparkle-service-darwin-arm64',
-    'linux-x64': 'sparkle-service-linux-amd64-v1',
-    'linux-arm64': 'sparkle-service-linux-arm64'
+    'win32-x64': 'koala-clash-service-windows-amd64-v1',
+    'win32-ia32': 'koala-clash-service-windows-386',
+    'win32-arm64': 'koala-clash-service-windows-arm64',
+    'darwin-x64': 'koala-clash-service-darwin-amd64-v1',
+    'darwin-arm64': 'koala-clash-service-darwin-arm64',
+    'linux-x64': 'koala-clash-service-linux-amd64-v1',
+    'linux-arm64': 'koala-clash-service-linux-arm64'
   }
   if (!map[`${platform}-${arch}`]) {
     throw new Error(`unsupported platform "${platform}-${arch}"`)
@@ -299,8 +303,8 @@ const resolveSparkleService = () => {
   const ext = platform === 'win32' ? '.exe' : ''
 
   return resolveResource({
-    file: `sparkle-service${ext}`,
-    downloadURL: `https://github.com/xishang0128/sparkle-service/releases/download/pre-release/${base}${ext}`,
+    file: `koala-clash-service${ext}`,
+    downloadURL: `https://github.com/${SERVICE_REPO}/releases/download/${SERVICE_TAG}/${base}${ext}`,
     needExecutable: true
   })
 }
@@ -360,8 +364,8 @@ const tasks = [
     winOnly: true
   },
   {
-    name: 'sparkle-service',
-    func: resolveSparkleService,
+    name: 'service',
+    func: resolveService,
     retry: 5
   },
   {

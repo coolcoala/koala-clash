@@ -67,11 +67,21 @@ export function mihomoIpcPath(): string {
   return '/tmp/koala-clash-mihomo-api.sock'
 }
 
+// The names the service is known by, from brand/brand.go in coolcoala/sparkle-service. They must
+// match the bundled release (scripts/prepare.mjs) and are repeated in the installer scripts:
+// build/nsis/installer.nsh, build/pkg-scripts, build/linux.
+const SERVICE_BINARY = 'koala-clash-service'
+// As registered with the system's service manager
+export const SERVICE_NAME = 'KoalaClashService'
+
 export function serviceIpcPath(): string {
   if (process.platform === 'win32') {
-    return '\\\\.\\pipe\\sparkle\\service'
+    return '\\\\.\\pipe\\koala-clash\\service'
   }
-  return '/tmp/sparkle-service.sock'
+  // In a directory only root can write to, so no one else can put a socket there first
+  return process.platform === 'darwin'
+    ? `/var/run/${SERVICE_BINARY}.sock`
+    : `/run/${SERVICE_BINARY}.sock`
 }
 
 export function mihomoCoreDir(): string {
@@ -102,7 +112,12 @@ export function installedCores(): AppConfig['core'][] {
 
 export function servicePath(): string {
   const isWin = process.platform === 'win32'
-  return path.join(resourcesFilesDir(), `sparkle-service${isWin ? '.exe' : ''}`)
+  return path.join(resourcesFilesDir(), `${SERVICE_BINARY}${isWin ? '.exe' : ''}`)
+}
+
+// The service writes the output of the core it runs itself, and bounds the file's size on its own
+export function serviceCoreLogPath(): string {
+  return path.join(logDir(), 'service-core.log')
 }
 
 export function appConfigPath(): string {

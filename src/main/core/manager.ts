@@ -8,7 +8,8 @@ import {
   mihomoProfileWorkDir,
   mihomoTestDir,
   mihomoWorkConfigPath,
-  mihomoWorkDir
+  mihomoWorkDir,
+  serviceCoreLogPath
 } from '../utils/dirs'
 import { generateProfile, getRuntimeConfig } from './factory'
 import {
@@ -18,7 +19,7 @@ import {
   patchAppConfig,
   patchControledMihomoConfig
 } from '../config'
-import { app, ipcMain, net } from 'electron'
+import { app, ipcMain, net, Notification } from 'electron'
 import {
   startMihomoTraffic,
   startMihomoConnections,
@@ -26,7 +27,8 @@ import {
   stopMihomoConnections,
   stopMihomoTraffic,
   stopMihomoLogs,
-  applyLogLevel
+  applyLogLevel,
+  setControllerViaService
 } from './mihomoApi'
 import { readFile, rm, writeFile } from 'fs/promises'
 import { promisify } from 'util'
@@ -36,10 +38,21 @@ import os from 'os'
 import { existsSync } from 'fs'
 import { disableSysProxy, triggerSysProxy } from '../sys/sysproxy'
 import { getAxios } from './mihomoApi'
-import { setSysDns } from '../service/api'
+import {
+  setSysDns,
+  serviceCoreEvents,
+  startCore as startServiceCore,
+  stopCore as stopServiceCoreRequest,
+  getCoreStatus as getServiceCoreStatus,
+  test as testService,
+  isServiceConnectionError,
+  isServiceUnavailableError,
+  type ServiceCoreEvent
+} from '../service/api'
+import { serviceStatus } from '../service/manager'
 import { t } from '../utils/i18n'
 import { RotatingLog } from '../utils/logs'
-import { CoreError, reportCoreError, setCoreStatus } from './status'
+import { CoreError, getCoreState, reportCoreError, setCoreStatus } from './status'
 import { defaultTunConfig } from '../utils/template'
 
 const ctlParam = process.platform === 'win32' ? '-ext-ctl-pipe' : '-ext-ctl-unix'
@@ -161,10 +174,10 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     core = 'mihomo',
     autoSetDNSMode = 'exec',
     diffWorkDir = false,
-    mihomoCpuPriority = 'PRIORITY_NORMAL'
+    mihomoCpuPriority = 'PRIORITY_NORMAL',
+    corePermissionMode = 'elevated'
   } = await getAppConfig()
   const { current } = await getProfileConfig()
-  const { tun } = await getControledMihomoConfig()
 
   // Older configs may name the removed system core or an alpha core this build left out
   if (core !== 'mihomo' && !installedCores().includes(core)) {
@@ -176,6 +189,14 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   if (!existsSync(corePath)) {
     throw new CoreError('binary-missing', `${corePath}: ENOENT`)
   }
+
+  // A detached core outlives the app, which the service does on its own for the core it runs
+  const wantService = corePermissionMode === 'service' && !detached
+  const viaService = wantService && (await serviceAvailable())
+  if (wantService && !viaService) {
+    await runWithoutService()
+  }
+  const { tun } = await getControledMihomoConfig()
 
   const { logLevel } = await generateProfile().catch((e) => {
     throw new CoreError('config-invalid', e)
@@ -192,6 +213,9 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     }
   }
   const workDir = diffWorkDir ? mihomoProfileWorkDir(current) : mihomoWorkDir()
+  if (viaService) {
+    return launchServiceCore(corePath, workDir, logLevel, mihomoCpuPriority)
+  }
   // The post-up command writes it relative to the core's working directory
   const readyFile = path.join(workDir, CORE_READY_FILE)
   if (!detached) {
@@ -355,6 +379,201 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   })
 }
 
+// The running core was started by the service, which keeps it running and restarts it on a crash
+let serviceCore = false
+// Our own start or stop of the service core is in flight, and handles what it causes
+let serviceCoreBusy = false
+let lastServiceEventKey = ''
+let serviceLostTimer: NodeJS.Timeout | null = null
+// Said once until the service works again, as every restart would repeat it
+let serviceFallbackNotified = false
+// A core the service restarts reads the level from its config file, which may differ
+let serviceCoreLogLevel: LogLevel = 'info'
+
+function logManager(message: string): Promise<void> {
+  return writeFile(logPath(), `[Manager]: ${message}\n`, { flag: 'a' }).catch(() => {})
+}
+
+// A service still starting, e.g. at logon, gets a few seconds. One that is not installed, stopped
+// or not set up for this user is not waited for.
+async function serviceAvailable(): Promise<boolean> {
+  const deadline = Date.now() + 10_000
+  for (;;) {
+    try {
+      await testService()
+      return true
+    } catch (error) {
+      if (!isServiceConnectionError(error)) {
+        await logManager(`Service unavailable, ${error}`)
+        return false
+      }
+      const status = await serviceStatus().catch(() => 'unknown')
+      if (['not-installed', 'stopped', 'need-init'].includes(status) || Date.now() > deadline) {
+        await logManager(`Service unavailable (${status}), ${error}`)
+        return false
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+}
+
+// Without the service the core runs with the app's own rights, which are not enough for TUN
+async function runWithoutService(): Promise<void> {
+  const { tun } = await getControledMihomoConfig()
+  if (tun?.enable) {
+    await patchControledMihomoConfig({ tun: { enable: false } })
+    mainWindow?.webContents.send('controledMihomoConfigUpdated')
+    ipcMain.emit('updateTrayMenu')
+  }
+  await logManager('Starting the core without the service')
+  if (serviceFallbackNotified) return
+  serviceFallbackNotified = true
+  new Notification({
+    title: t('notification.serviceUnavailable'),
+    body: tun?.enable
+      ? t('notification.serviceUnavailableTunOff')
+      : t('notification.serviceUnavailableBody')
+  }).show()
+}
+
+async function launchServiceCore(
+  corePath: string,
+  workDir: string,
+  logLevel: LogLevel,
+  cpuPriority: Priority
+): Promise<Promise<void>[]> {
+  setCoreStatus('starting')
+  serviceCoreBusy = true
+  try {
+    await serviceCoreEvents.start({
+      onEvent: handleServiceCoreEvent,
+      onDisconnect: handleServiceLost
+    })
+    // Returns once the core has applied the whole config, providers included
+    await startServiceCore({
+      core_path: corePath,
+      // The service adds the controller and its own post-up hook
+      args: ['-d', workDir],
+      cpu_priority: process.platform === 'win32' ? cpuPriority : undefined,
+      log_path: serviceCoreLogPath(),
+      save_logs: true,
+      max_log_file_size_mb: 20
+    })
+  } catch (error) {
+    serviceCoreEvents.stop()
+    throw new CoreError('crashed', error)
+  } finally {
+    serviceCoreBusy = false
+  }
+  serviceCore = true
+  serviceFallbackNotified = false
+  serviceCoreLogLevel = logLevel
+  await logManager('Core started by the service')
+  await resumeServiceCore()
+  return [Promise.resolve()]
+}
+
+// Reconnects the app to a core the service (re)started
+async function resumeServiceCore(): Promise<void> {
+  setControllerViaService(true)
+  await getAxios(true).catch(() => {})
+  setCoreStatus('running')
+  markGroupsReady()
+  mainWindow?.webContents.send('groupsUpdated')
+  mainWindow?.webContents.send('rulesUpdated')
+  ipcMain.emit('updateTrayMenu')
+  await applyLogLevel(serviceCoreLogLevel).catch(() => {})
+  await startMihomoTraffic()
+  await startMihomoConnections()
+  startMihomoLogs(serviceCoreLogLevel)
+}
+
+function pauseServiceCoreStreams(): void {
+  stopMihomoTraffic()
+  stopMihomoConnections()
+  stopMihomoLogs()
+}
+
+// Only what the service does on its own: a crash, its restart, or the service being stopped
+function handleServiceCoreEvent(event: ServiceCoreEvent): void {
+  // Every new subscriber is sent the last event again
+  const key = event.seq !== undefined ? `${event.seq}` : `${event.type}|${event.time}|${event.pid}`
+  if (key === lastServiceEventKey) return
+  lastServiceEventKey = key
+  if (!serviceCore || serviceCoreBusy || event.type === 'log') return
+
+  const detail = [event.message, event.error].filter(Boolean).join(': ')
+  logManager(`Service core event: ${event.type}${detail ? `, ${detail}` : ''}`)
+  switch (event.type) {
+    case 'exited':
+      pauseServiceCoreStreams()
+      setCoreStatus('stopped')
+      // A clean exit may be mihomo restarting itself after an upgrade, which the service takes over
+      if (event.error) reportCoreError(new CoreError('crashed', detail))
+      break
+    case 'restarting':
+      setCoreStatus('starting')
+      break
+    case 'started':
+    case 'ready':
+    case 'takeover':
+      if (getCoreState().status !== 'running') resumeServiceCore().catch(() => {})
+      break
+    case 'failed':
+    case 'restart_failed':
+      pauseServiceCoreStreams()
+      reportCoreError(new CoreError('crashed', detail || event.type))
+      break
+    case 'stopped':
+      pauseServiceCoreStreams()
+      setCoreStatus('stopped')
+      break
+  }
+}
+
+// A restarting service is back within moments, with its core only if it did not stop cleanly: a
+// clean stop forgets the core. A core that is not back is started again, through the service if
+// it is there, or by the app itself.
+function handleServiceLost(): void {
+  if (!serviceCore || serviceCoreBusy || serviceLostTimer) return
+  pauseServiceCoreStreams()
+  setCoreStatus('starting')
+  serviceLostTimer = setTimeout(async () => {
+    serviceLostTimer = null
+    if (!serviceCore) return
+    try {
+      await getServiceCoreStatus()
+      await resumeServiceCore()
+      return
+    } catch (error) {
+      if (!isServiceUnavailableError(error)) {
+        await logManager(`Service is back without the core, ${error}`)
+      }
+    }
+    await restartCore()
+  }, 3000)
+}
+
+async function stopServiceCore(): Promise<void> {
+  if (serviceLostTimer) {
+    clearTimeout(serviceLostTimer)
+    serviceLostTimer = null
+  }
+  // What the service reports about our own stop is not news
+  serviceCoreEvents.stop()
+  serviceCoreBusy = true
+  try {
+    await stopServiceCoreRequest()
+  } catch (error) {
+    // Nothing to stop when the service is gone, or runs no core
+    if (!isServiceUnavailableError(error)) await logManager(`Stop service core failed, ${error}`)
+  } finally {
+    serviceCoreBusy = false
+  }
+  serviceCore = false
+  setControllerViaService(false)
+}
+
 export async function stopCore(force = false): Promise<void> {
   try {
     if (!force) {
@@ -369,6 +588,12 @@ export async function stopCore(force = false): Promise<void> {
   stopMihomoTraffic()
   stopMihomoConnections()
   stopMihomoLogs()
+
+  // Also a core the service brought back on its own, e.g. after the app quit without stopping it
+  const { corePermissionMode = 'elevated' } = await getAppConfig()
+  if (serviceCore || corePermissionMode === 'service') {
+    await stopServiceCore()
+  }
 
   if (child && !child.killed) {
     await stopChildProcess(child)
@@ -498,6 +723,8 @@ export async function restartCore(): Promise<void> {
 }
 
 export async function keepCoreAlive(): Promise<void> {
+  // The service keeps running the core it started
+  if (serviceCore) return
   try {
     await startCore(true)
     if (child && child.pid) {

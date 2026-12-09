@@ -7,6 +7,7 @@ import { calcTraffic } from '../utils/calc'
 import { getRuntimeConfig } from './factory'
 import { floatingWindow } from '../resolve/floatingWindow'
 import { mihomoIpcPath } from '../utils/dirs'
+import { createServiceWebSocket, createSignedServiceAxios } from '../service/api'
 import { safeSend } from '../utils/safeSend'
 import { debounce } from '../utils/debounce'
 import { t } from '../utils/i18n'
@@ -16,6 +17,20 @@ import { CoreError, reportCoreError, setCoreStatus } from './status'
 const CORE_UNREACHABLE_CODES = new Set(['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'EPIPE'])
 
 let axiosIns: AxiosInstance = null!
+// Whether the running core was started by the service, which proxies its controller
+let viaService = false
+let axiosViaService = false
+
+// Set by whoever starts the core, as a core started by the service is reachable only through it
+export function setControllerViaService(value: boolean): void {
+  viaService = value
+}
+
+function controllerWs(pathWithQuery: string): WebSocket {
+  return viaService
+    ? createServiceWebSocket(`/core/controller${pathWithQuery}`)
+    : new WebSocket(`ws+unix:${mihomoIpcPath()}:${pathWithQuery}`)
+}
 let mihomoTrafficWs: WebSocket | null = null
 let trafficRetry = 10
 let mihomoLogsWs: WebSocket | null = null
@@ -44,20 +59,28 @@ const disposeWs = (ws: WebSocket): void => {
 export const getAxios = async (force: boolean = false): Promise<AxiosInstance> => {
   const currentSocketPath = mihomoIpcPath()
 
-  if (axiosIns && axiosIns.defaults.socketPath !== currentSocketPath) {
+  if (
+    axiosIns &&
+    (axiosViaService !== viaService ||
+      (!viaService && axiosIns.defaults.socketPath !== currentSocketPath))
+  ) {
     force = true
   }
 
   if (axiosIns && !force) return axiosIns
 
-  axiosIns = axios.create({
-    baseURL: `http://localhost`,
-    socketPath: currentSocketPath,
-    timeout: 15000,
-    // The controller never redirects. Through follow-redirects, axios leaves an error listener on
-    // the kept-alive socket after every request, and a few quick toggles in a row warned of a leak
-    maxRedirects: 0
-  })
+  axiosViaService = viaService
+  axiosIns = viaService
+    ? createSignedServiceAxios('http://localhost/core/controller')
+    : axios.create({
+        baseURL: `http://localhost`,
+        socketPath: currentSocketPath,
+        timeout: 15000,
+        // The controller never redirects. Through follow-redirects, axios leaves an error listener
+        // on the kept-alive socket after every request, and a few quick toggles in a row warned of
+        // a leak
+        maxRedirects: 0
+      })
 
   axiosIns.interceptors.response.use(
     (response) => {
@@ -397,7 +420,7 @@ export const stopMihomoTraffic = (): void => {
 }
 
 const mihomoTraffic = async (): Promise<void> => {
-  mihomoTrafficWs = new WebSocket(`ws+unix:${mihomoIpcPath()}:/traffic`)
+  mihomoTrafficWs = controllerWs('/traffic')
 
   mihomoTrafficWs.onmessage = async (e): Promise<void> => {
     const data = e.data as string
@@ -480,7 +503,7 @@ export const applyLogLevel = async (level: LogLevel): Promise<void> => {
 }
 
 const mihomoLogs = (): void => {
-  mihomoLogsWs = new WebSocket(`ws+unix:${mihomoIpcPath()}:/logs?level=${mihomoLogsLevel}`)
+  mihomoLogsWs = controllerWs(`/logs?level=${mihomoLogsLevel}`)
 
   mihomoLogsWs.onmessage = (e): void => {
     const data = e.data as string
@@ -563,7 +586,7 @@ const mihomoConnections = async (): Promise<void> => {
   const { connectionInterval = 500 } = await getAppConfig()
   // The page may have closed or the core stopped while the config was read
   if (!connectionsAvailable || !connectionsWanted) return
-  const ws = new WebSocket(`ws+unix:${mihomoIpcPath()}:/connections?interval=${connectionInterval}`)
+  const ws = controllerWs(`/connections?interval=${connectionInterval}`)
   mihomoConnectionsWs = ws
 
   ws.onmessage = (e): void => {

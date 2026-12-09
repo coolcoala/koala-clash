@@ -19,4 +19,18 @@ if [ -f "$CORRECT_PATH/Contents/Resources/sidecar/mihomo-alpha" ]; then
     chmod +s "$CORRECT_PATH/Contents/Resources/sidecar/mihomo-alpha"
 fi
 
+# --- Remove the service from before the fork, which ran from a binary this update removed ---
+# Removed whoever installed it: Sparkle is not used next to Koala Clash
+if [ -f "/Library/LaunchDaemons/SparkleService.plist" ]; then
+    launchctl bootout system/SparkleService 2>/dev/null || true
+    rm -f "/Library/LaunchDaemons/SparkleService.plist" "/tmp/sparkle-service.sock"
+fi
+
+# --- Restart a running service, so it runs from the new files ---
+# The app starts the core again: a stopped service forgets it
+SERVICE_BIN="$CORRECT_PATH/Contents/Resources/files/koala-clash-service"
+if [ -x "$SERVICE_BIN" ] && "$SERVICE_BIN" service status 2>&1 | grep -q '"state": "running"'; then
+    "$SERVICE_BIN" service restart >/dev/null 2>&1 || true
+fi
+
 exit 0

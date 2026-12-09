@@ -73,6 +73,11 @@ export class KeyManager {
     return signature.toString('base64')
   }
 
+  // Auth V2 names the key in every request: SHA-256 of its DER bytes, as the service computes it
+  getKeyID(): string {
+    return computeKeyId(this.getPublicKey())
+  }
+
   isInitialized(): boolean {
     return (
       this.publicKey !== null &&
@@ -86,6 +91,14 @@ export class KeyManager {
     this.publicKey = null
     this.privateKey = null
   }
+}
+
+export function computeKeyId(publicKey: string): string {
+  const keyBytes = Buffer.from(publicKey.trim(), 'base64')
+  if (keyBytes.length === 0) {
+    throw new Error(t('error.publicKeyNotInitialized'))
+  }
+  return crypto.createHash('sha256').update(keyBytes).digest('hex')
 }
 
 export function generateKeyPair(): KeyPair {

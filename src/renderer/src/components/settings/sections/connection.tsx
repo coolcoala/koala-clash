@@ -98,7 +98,8 @@ const ConnectionSection: React.FC = () => {
     mode: appConfig?.sysProxy?.mode ?? 'manual',
     bypass: appConfig?.sysProxy?.bypass ?? defaultBypass,
     pacScript: appConfig?.sysProxy?.pacScript ?? defaultPacScript,
-    settingMode: appConfig?.sysProxy?.settingMode ?? 'exec'
+    settingMode: appConfig?.sysProxy?.settingMode ?? 'exec',
+    guard: appConfig?.sysProxy?.guard ?? false
   }
   const { tun, 'mixed-port': mixedPort = 0 } = controledMihomoConfig || {}
   const proxyBlocked = sysProxy.enable && sysProxy.mode === 'manual' && mixedPort == 0
@@ -400,32 +401,40 @@ const ConnectionSection: React.FC = () => {
                   />
                 }
               />
-              {platform === 'darwin' && (
-                <Row
-                  id="sysproxy-method"
-                  label={t('settings.connection.howToWrite')}
-                  control={
-                    <Segmented
-                      ariaLabel={t('settings.connection.howToWrite')}
-                      value={sysProxy.settingMode}
-                      onChange={(v) => patchSysProxy({ settingMode: v })}
-                      options={[
-                        { value: 'exec', label: t('settings.connection.byCommand') },
-                        { value: 'service', label: t('settings.connection.byService') }
-                      ]}
-                    />
-                  }
-                  nestedOpen={sysProxy.settingMode === 'service'}
-                  nested={
+              <Row
+                id="sysproxy-method"
+                label={t('settings.connection.howToWrite')}
+                control={
+                  <Segmented
+                    ariaLabel={t('settings.connection.howToWrite')}
+                    value={sysProxy.settingMode}
+                    onChange={(v) => patchSysProxy({ settingMode: v })}
+                    options={[
+                      { value: 'exec', label: t('settings.connection.byCommand') },
+                      { value: 'service', label: t('settings.connection.byService') }
+                    ]}
+                  />
+                }
+                nestedOpen={sysProxy.settingMode === 'service'}
+                nested={
+                  <>
                     <SwitchRow
-                      id="only-active"
-                      label={t('settings.connection.onlyActiveInterface')}
-                      checked={onlyActiveDevice}
-                      onChange={(v) => patchAppConfig({ onlyActiveDevice: v })}
+                      id="sysproxy-guard"
+                      label={t('settings.connection.restoreIfChanged')}
+                      checked={sysProxy.guard}
+                      onChange={(v) => patchSysProxy({ guard: v })}
                     />
-                  }
-                />
-              )}
+                    {platform === 'darwin' && (
+                      <SwitchRow
+                        id="only-active"
+                        label={t('settings.connection.onlyActiveInterface')}
+                        checked={onlyActiveDevice}
+                        onChange={(v) => patchAppConfig({ onlyActiveDevice: v })}
+                      />
+                    )}
+                  </>
+                }
+              />
               {platform === 'win32' && (
                 <Row
                   id="uwp"

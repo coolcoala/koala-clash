@@ -10,6 +10,8 @@ interface ISysProxyConfig {
   bypass?: string[]
   pacScript?: string
   settingMode?: 'exec' | 'service'
+  // Only with settingMode 'service': the service restores the setting when something changes it
+  guard?: boolean
 }
 
 // How node latency is shown: `ping` as a number, `indicator` as a coloured dot

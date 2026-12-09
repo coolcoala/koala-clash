@@ -4,12 +4,23 @@ import { pacPort, startPacServer, stopPacServer } from '../resolve/server'
 import { promisify } from 'util'
 import { execFile } from 'child_process'
 import { servicePath } from '../utils/dirs'
-import { net } from 'electron'
-import { disableProxy, setPac, setProxy } from '../service/api'
+import { net, Notification } from 'electron'
+import {
+  disableProxy,
+  serviceSysproxyEvents,
+  setPac,
+  setProxy,
+  type ServiceSysproxyEvent
+} from '../service/api'
 import { t } from '../utils/i18n'
 
 let defaultBypass: string[]
 let triggerSysProxyTimer: NodeJS.Timeout | null = null
+// Events from before the watch began are the service replaying its last one
+let guardWatchStartedAt = 0
+let lastGuardEventKey = ''
+// The service keeps guarding until told otherwise, also once the app writes the proxy itself
+let guardActive = false
 
 export async function triggerSysProxy(enable: boolean, onlyActiveDevice: boolean): Promise<void> {
   if (net.isOnline()) {
@@ -75,16 +86,22 @@ async function setSysProxy(onlyActiveDevice: boolean): Promise<void> {
   const { mode, host, bypass = defaultBypass, settingMode = 'exec' } = sysProxy
   const port = await getMixedPort()
   const execFilePromise = promisify(execFile)
-  const useService = process.platform === 'darwin' && settingMode === 'service'
+  const useService = settingMode === 'service'
+  const guard = useService && !!sysProxy.guard
+  if (!useService && guardActive) {
+    await disableProxy('', onlyActiveDevice).catch(() => {})
+    watchGuard(false)
+  }
 
   switch (mode || 'manual') {
     case 'auto': {
       if (useService) {
         try {
-          await setPac(`http://${host || '127.0.0.1'}:${pacPort}/pac`, '', onlyActiveDevice)
+          await setPac(`http://${host || '127.0.0.1'}:${pacPort}/pac`, '', onlyActiveDevice, guard)
         } catch {
           throw new Error(t('error.serviceMayNotInstalled'))
         }
+        watchGuard(guard)
       } else {
         await execFilePromise(servicePath(), [
           'sysproxy',
@@ -100,10 +117,17 @@ async function setSysProxy(onlyActiveDevice: boolean): Promise<void> {
       if (port != 0) {
         if (useService) {
           try {
-            await setProxy(`${host || '127.0.0.1'}:${port}`, bypass.join(','), '', onlyActiveDevice)
+            await setProxy(
+              `${host || '127.0.0.1'}:${port}`,
+              bypass.join(','),
+              '',
+              onlyActiveDevice,
+              guard
+            )
           } catch {
             throw new Error(t('error.serviceMayNotInstalled'))
           }
+          watchGuard(guard)
         } else {
           await execFilePromise(servicePath(), [
             'sysproxy',
@@ -122,18 +146,44 @@ async function setSysProxy(onlyActiveDevice: boolean): Promise<void> {
 
 export async function disableSysProxy(onlyActiveDevice: boolean): Promise<void> {
   await stopPacServer()
+  watchGuard(false)
   const { sysProxy } = await getAppConfig()
   const { settingMode = 'exec' } = sysProxy
   const execFilePromise = promisify(execFile)
-  const useService = process.platform === 'darwin' && settingMode === 'service'
 
-  if (useService) {
+  if (settingMode === 'service') {
     try {
       await disableProxy('', onlyActiveDevice)
-    } catch (e) {
-      throw new Error(t('error.serviceMayNotInstalled'))
+      return
+    } catch {
+      // A proxy left pointing at a stopped core cuts the user off, the command can still clear it
     }
-  } else {
-    await execFilePromise(servicePath(), ['sysproxy', 'disable'])
   }
+  await execFilePromise(servicePath(), ['sysproxy', 'disable'])
+}
+
+function watchGuard(enabled: boolean): void {
+  guardActive = enabled
+  if (!enabled) {
+    serviceSysproxyEvents.stop()
+    return
+  }
+  guardWatchStartedAt = Date.now()
+  serviceSysproxyEvents.start({ onEvent: notifyGuardEvent, onDisconnect: () => {} })
+}
+
+function notifyGuardEvent(event: ServiceSysproxyEvent): void {
+  if (event.type !== 'guard_restored' && event.type !== 'guard_restore_failed') return
+  if (Date.parse(event.time) < guardWatchStartedAt) return
+  const key = `${event.type}:${event.seq ?? ''}:${event.time}`
+  if (key === lastGuardEventKey) return
+  lastGuardEventKey = key
+  new Notification(
+    event.type === 'guard_restored'
+      ? { title: t('notification.sysProxyRestored') }
+      : {
+          title: t('notification.sysProxyRestoreFailed'),
+          body: event.error || event.message || ''
+        }
+  ).show()
 }

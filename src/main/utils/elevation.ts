@@ -22,7 +22,7 @@ export async function declineElevation(): Promise<void> {
 
 let isAdminCached: boolean | null = null
 
-async function isRunningAsAdmin(): Promise<boolean> {
+export async function isRunningAsAdmin(): Promise<boolean> {
   if (isAdminCached !== null) {
     return isAdminCached
   }
@@ -35,6 +35,15 @@ async function isRunningAsAdmin(): Promise<boolean> {
     isAdminCached = false
     return false
   }
+}
+
+// For `do shell script`: the app's own path has a space in it ("Koala Clash.app")
+function shellQuote(arg: string): string {
+  return `'${arg.replace(/'/g, `'\\''`)}'`
+}
+
+function appleScriptQuote(value: string): string {
+  return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
 export async function execWithElevation(command: string, args: string[]): Promise<void> {
@@ -79,11 +88,11 @@ export async function execWithElevation(command: string, args: string[]): Promis
       )
     }
   } else if (process.platform === 'darwin') {
-    const cmd = `${command} ${args.join(' ')}`
+    const cmd = [command, ...args].map(shellQuote).join(' ')
     try {
       await execFilePromise('osascript', [
         '-e',
-        `do shell script "${cmd}" with administrator privileges`
+        `do shell script "${appleScriptQuote(cmd)}" with administrator privileges`
       ])
     } catch (error) {
       throw new Error(

@@ -457,6 +457,7 @@ export default {
       proxyHost: 'Адрес прокси',
       howToWrite: 'Как прописывать',
       onlyActiveInterface: 'Только для активного интерфейса',
+      restoreIfChanged: 'Возвращать, если изменят',
       uwp: 'Приложения Microsoft Store',
       uwpHint: 'По умолчанию они не видят системный прокси',
       uwpOpen: 'Открыть утилиту'
@@ -566,7 +567,6 @@ export default {
       elevated: 'С правами',
       serviceShort: 'Служба',
       serviceMode: 'Системная служба',
-      soon: 'скоро',
       task: 'Задача в планировщике',
       taskHint: 'Нужна для TUN без запроса UAC',
       taskOn: 'Создана',

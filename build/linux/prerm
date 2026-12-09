@@ -1,0 +1,18 @@
+#!/bin/bash
+
+APP_NAME="Koala.Clash"
+
+# Removing the app removes the service, which would otherwise point at a missing binary. Upgrades
+# keep it: deb passes "upgrade", rpm the number of versions left. pacman runs this only on removal.
+case "$1" in
+    upgrade | failed-upgrade | 1)
+        exit 0
+        ;;
+esac
+
+SERVICE_BIN="/opt/${APP_NAME}/resources/files/koala-clash-service"
+if [ -x "$SERVICE_BIN" ]; then
+    "$SERVICE_BIN" service uninstall >/dev/null 2>&1 || true
+fi
+
+exit 0

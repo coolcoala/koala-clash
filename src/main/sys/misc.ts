@@ -1,4 +1,4 @@
-import { exec, execFile, execSync, spawn } from 'child_process'
+import { execFile, execSync, spawn } from 'child_process'
 import { app, dialog, nativeTheme, shell } from 'electron'
 import { readFile } from 'fs/promises'
 import path from 'path'
@@ -14,6 +14,9 @@ import {
 } from '../utils/dirs'
 import { copyFileSync, writeFileSync } from 'fs'
 import { t } from '../utils/i18n'
+import { execWithElevation } from '../utils/elevation'
+import { getAppConfig } from '../config'
+import { isServiceUnavailableError, setupFirewall as setupServiceFirewall } from '../service/api'
 
 export function getFilePath(ext: string[]): string[] | undefined {
   return dialog.showOpenDialogSync({
@@ -38,26 +41,38 @@ export async function openUWPTool(): Promise<void> {
 }
 
 export async function setupFirewall(): Promise<void> {
-  const execPromise = promisify(exec)
+  if (process.platform !== 'win32') return
   const appName = app.getName()
-  const removeCommand = `
+  // The service needs no prompt for it
+  const { corePermissionMode = 'elevated' } = await getAppConfig()
+  if (corePermissionMode === 'service') {
+    try {
+      await setupServiceFirewall(appName)
+      return
+    } catch (error) {
+      if (!isServiceUnavailableError(error)) throw error
+    }
+  }
+  const script = `
   $rules = @("mihomo", "mihomo-alpha", "${appName}", "Sparkle", "Mihomo Party")
   foreach ($rule in $rules) {
     if (Get-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue) {
       Remove-NetFirewallRule -DisplayName $rule -ErrorAction SilentlyContinue
     }
   }
+  $ErrorActionPreference = 'Stop'
+  New-NetFirewallRule -DisplayName "mihomo" -Direction Inbound -Action Allow -Program "${mihomoCorePath('mihomo')}" -Enabled True -Profile Any
+  New-NetFirewallRule -DisplayName "mihomo-alpha" -Direction Inbound -Action Allow -Program "${mihomoCorePath('mihomo-alpha')}" -Enabled True -Profile Any
+  New-NetFirewallRule -DisplayName "${appName}" -Direction Inbound -Action Allow -Program "${exePath()}" -Enabled True -Profile Any
   `
-  const createCommand = `
-  New-NetFirewallRule -DisplayName "mihomo" -Direction Inbound -Action Allow -Program "${mihomoCorePath('mihomo')}" -Enabled True -Profile Any -ErrorAction SilentlyContinue
-  New-NetFirewallRule -DisplayName "mihomo-alpha" -Direction Inbound -Action Allow -Program "${mihomoCorePath('mihomo-alpha')}" -Enabled True -Profile Any -ErrorAction SilentlyContinue
-  New-NetFirewallRule -DisplayName "${appName}" -Direction Inbound -Action Allow -Program "${exePath()}" -Enabled True -Profile Any -ErrorAction SilentlyContinue
-  `
-
-  if (process.platform === 'win32') {
-    await execPromise(removeCommand, { shell: 'powershell' })
-    await execPromise(createCommand, { shell: 'powershell' })
-  }
+  // Firewall rules take admin rights, which an app running with the service does not have. Encoded,
+  // the script survives being passed on through Start-Process.
+  await execWithElevation('powershell.exe', [
+    '-NoProfile',
+    '-NonInteractive',
+    '-EncodedCommand',
+    Buffer.from(script, 'utf16le').toString('base64')
+  ])
 }
 
 export function setNativeTheme(theme: 'system' | 'light' | 'dark'): void {

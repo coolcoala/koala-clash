@@ -68,10 +68,16 @@ linux:
   artifactName: ${productName}_${arch}.${ext}
 deb:
   afterInstall: 'build/linux/postinst'
+  fpm:
+    - --before-remove=build/linux/prerm
 rpm:
   afterInstall: 'build/linux/postinst'
+  fpm:
+    - --before-remove=build/linux/prerm
 pacman:
   afterInstall: 'build/linux/postinst'
+  fpm:
+    - --before-remove=build/linux/prerm
   artifactName: ${productName}_${arch}.pkg.tar.xz
 npmRebuild: true
 publish: []

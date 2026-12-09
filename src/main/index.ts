@@ -17,6 +17,7 @@ import path, { join } from 'path'
 import { initShortcut } from './resolve/shortcut'
 import { execSync, spawn } from 'child_process'
 import { createElevateTaskSync, syncTaskLauncherSync } from './sys/misc'
+import { syncAutoRun } from './sys/autoRun'
 import { initProfileUpdater } from './core/profileUpdater'
 import { existsSync, writeFileSync } from 'fs'
 import { appendFile } from 'fs/promises'
@@ -341,6 +342,7 @@ app.whenReady().then(async () => {
   }
   const { showFloatingWindow: showFloating = false, disableTray = false } = appConfig
   registerIpcMainHandlers()
+  syncAutoRun().catch(() => {})
 
   // Check process.argv for deep link URL (cold start on Windows/Linux)
   if (!pendingDeepLink) {

@@ -5,7 +5,7 @@ import { Writable } from 'stream'
 import { pipeline } from 'stream/promises'
 import { createGzip } from 'zlib'
 import { getAppConfig } from '../config'
-import { logDir, logPath } from './dirs'
+import { logDir, logPath, serviceCoreLogPath } from './dirs'
 
 // Small enough to attach to a GitHub issue
 const MAX_LOG_SIZE = 20 * 1024 * 1024
@@ -110,7 +110,12 @@ async function expireLogs(): Promise<void> {
       const { mtime } = await stat(logFile)
       if (Date.now() - mtime.getTime() > maxLogDays * 24 * 60 * 60 * 1000) {
         await rm(logFile)
-      } else if (log.endsWith('.log') && !log.startsWith(today)) {
+      } else if (
+        log.endsWith('.log') &&
+        !log.startsWith(today) &&
+        // The service keeps writing to its file, and bounds its size itself
+        logFile !== serviceCoreLogPath()
+      ) {
         await archiveLog(logFile)
       }
     } catch {

@@ -1,5 +1,7 @@
 import { exePath, homeDir, taskDir } from '../utils/dirs'
-import { execWithElevation } from '../utils/elevation'
+import { execWithElevation, isRunningAsAdmin } from '../utils/elevation'
+import { getAppConfig } from '../config'
+import { app } from 'electron'
 import { mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { execFile } from 'child_process'
 import { existsSync } from 'fs'
@@ -50,15 +52,27 @@ const taskXml = `<?xml version="1.0" encoding="UTF-16"?>
 </Task>
 `
 
+async function taskExists(): Promise<boolean> {
+  const execFilePromise = promisify(execFile)
+  try {
+    const { stdout } = await execFilePromise('schtasks.exe', ['/query', '/tn', `${appName}`])
+    return stdout.includes(appName)
+  } catch (e) {
+    return false
+  }
+}
+
+// On Windows the task starts the app with admin rights. With the service the app needs none and
+// starts from the Run key instead, which also keeps it out of Task Scheduler's job.
+async function autoRunUnelevated(): Promise<boolean> {
+  const { corePermissionMode = 'elevated' } = await getAppConfig()
+  return corePermissionMode === 'service'
+}
+
 export async function checkAutoRun(): Promise<boolean> {
   if (process.platform === 'win32') {
-    const execFilePromise = promisify(execFile)
-    try {
-      const { stdout } = await execFilePromise('schtasks.exe', ['/query', '/tn', `${appName}`])
-      return stdout.includes(appName)
-    } catch (e) {
-      return false
-    }
+    // Not when it was turned off in Task Manager
+    return app.getLoginItemSettings().executableWillLaunchAtLogin || (await taskExists())
   }
 
   if (process.platform === 'darwin') {
@@ -77,7 +91,13 @@ export async function checkAutoRun(): Promise<boolean> {
 }
 
 export async function enableAutoRun(): Promise<void> {
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && (await autoRunUnelevated())) {
+    // A task left from before would start a second, elevated instance
+    if (await taskExists()) {
+      await execWithElevation('schtasks.exe', ['/delete', '/tn', `${appName}`, '/f'])
+    }
+    app.setLoginItemSettings({ openAtLogin: true })
+  } else if (process.platform === 'win32') {
     const taskFilePath = path.join(taskDir(), `${appName}.xml`)
     await writeFile(taskFilePath, Buffer.from(`\ufeff${taskXml}`, 'utf-16le'))
     await execWithElevation('schtasks.exe', [
@@ -88,6 +108,7 @@ export async function enableAutoRun(): Promise<void> {
       `${taskFilePath}`,
       '/f'
     ])
+    app.setLoginItemSettings({ openAtLogin: false })
   }
   if (process.platform === 'darwin') {
     const execFilePromise = promisify(execFile)
@@ -123,7 +144,10 @@ Categories=Utility;
 
 export async function disableAutoRun(): Promise<void> {
   if (process.platform === 'win32') {
-    await execWithElevation('schtasks.exe', ['/delete', '/tn', `${appName}`, '/f'])
+    app.setLoginItemSettings({ openAtLogin: false })
+    if (await taskExists()) {
+      await execWithElevation('schtasks.exe', ['/delete', '/tn', `${appName}`, '/f'])
+    }
   }
   if (process.platform === 'darwin') {
     const execFilePromise = promisify(execFile)
@@ -136,4 +160,13 @@ export async function disableAutoRun(): Promise<void> {
     const desktopFilePath = path.join(homeDir, '.config', 'autostart', `${appName}.desktop`)
     await rm(desktopFilePath)
   }
+}
+
+// Back from the service, the Run key would start the app without the rights its core now needs.
+// Creating the task takes admin rights, so this waits for an elevated start rather than prompting.
+// The other way round is done where the mode is switched.
+export async function syncAutoRun(): Promise<void> {
+  if (process.platform !== 'win32' || (await autoRunUnelevated())) return
+  if (!app.getLoginItemSettings().openAtLogin || !(await isRunningAsAdmin())) return
+  await enableAutoRun()
 }

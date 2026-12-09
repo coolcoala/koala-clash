@@ -449,6 +449,7 @@ export default {
       proxyHost: 'Proxy address',
       howToWrite: 'How to set it',
       onlyActiveInterface: 'Active interface only',
+      restoreIfChanged: 'Restore if changed',
       uwp: 'Microsoft Store apps',
       uwpHint: "They don't see the system proxy by default",
       uwpOpen: 'Open tool'
@@ -558,7 +559,6 @@ export default {
       elevated: 'Elevated',
       serviceShort: 'Service',
       serviceMode: 'System service',
-      soon: 'soon',
       task: 'Scheduled task',
       taskHint: 'Needed for TUN without UAC prompts',
       taskOn: 'Created',

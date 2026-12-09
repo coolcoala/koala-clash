@@ -20,10 +20,12 @@ import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { platform } from '@renderer/utils/init'
 import {
+  checkAutoRun,
   checkCorePermission,
   checkElevateTask,
   deleteElevateTask,
   downloadAlphaCore,
+  enableAutoRun,
   getEffectiveLogLevel,
   initService,
   installService,
@@ -135,8 +137,9 @@ const CoreSection: React.FC = () => {
     setDownloading(true)
     try {
       await downloadAlphaCore()
-      // Installers authorize the bundled cores, a downloaded one has to ask on its own
-      if (!isWin) {
+      // Installers authorize the bundled cores, a downloaded one has to ask on its own. The service
+      // runs any core with its own rights.
+      if (!isWin && corePermissionMode !== 'service') {
         // Declining only leaves the core unauthorized, which the permission dialog can fix later
         await manualGrantCorePermition(['mihomo-alpha']).catch(() => {})
       }
@@ -169,15 +172,39 @@ const CoreSection: React.FC = () => {
     }
   }
 
+  // The core moves to the service once it works; until then the service dialog offers to set it up
+  const switchToService = async (): Promise<void> => {
+    await patchAppConfig({ corePermissionMode: 'service' })
+    // Autorun moves from the elevated task to the Run key
+    if (isWin && (await checkAutoRun())) await enableAutoRun()
+    const status = await serviceStatus().catch(() => undefined)
+    await mutateService(status)
+    if (status === 'running') await restartCore()
+    else setDialog('service')
+  }
+
+  // A core running without the service, e.g. before it was set up, moves to it
+  const afterServiceChange = async (): Promise<void> => {
+    if (corePermissionMode !== 'service') return
+    if ((await serviceStatus().catch(() => undefined)) === 'running') await restartCore()
+  }
+
   const onPermissionModeChange = async (mode: 'elevated' | 'service'): Promise<void> => {
-    if (!isWin) {
-      patchAppConfig({ corePermissionMode: mode })
-      return
+    try {
+      if (!isWin) {
+        await patchAppConfig({ corePermissionMode: mode })
+        if (mode === 'service') await switchToService()
+        // Takes the core back from the service
+        else await restartCore()
+        return
+      }
+      setPendingMode(mode)
+      if (mode === 'elevated') setDialog('grant')
+      else if (await checkElevateTask()) setDialog('ungrant')
+      else await switchToService()
+    } catch (e) {
+      toast.error(`${e}`)
     }
-    setPendingMode(mode)
-    if (mode === 'elevated') setDialog('grant')
-    else if (await checkElevateTask()) setDialog('ungrant')
-    else patchAppConfig({ corePermissionMode: mode })
   }
 
   const ungrantButtons: ConfirmButton[] = [
@@ -190,9 +217,8 @@ const CoreSection: React.FC = () => {
         try {
           if (isWin) await deleteElevateTask()
           else await revokeCorePermission()
-          await patchAppConfig({ corePermissionMode: pendingMode })
-          await restartCore()
           await mutatePermission()
+          await switchToService()
         } catch (e) {
           toast.error(`${e}`)
         }
@@ -208,6 +234,8 @@ const CoreSection: React.FC = () => {
               try {
                 await deleteElevateTask()
                 await patchAppConfig({ corePermissionMode: pendingMode })
+                // Autorun moves from the elevated task to the Run key
+                if (await checkAutoRun()) await enableAutoRun()
                 await relaunchApp()
               } catch (e) {
                 toast.error(`${e}`)
@@ -317,12 +345,7 @@ const CoreSection: React.FC = () => {
                   value: 'elevated',
                   label: isWin ? t('settings.core.taskScheduler') : t('settings.core.elevated')
                 },
-                {
-                  value: 'service',
-                  label: t('settings.core.serviceShort'),
-                  disabled: true,
-                  hint: t('settings.core.soon')
-                }
+                { value: 'service', label: t('settings.core.serviceShort') }
               ]}
             />
           }
@@ -531,10 +554,12 @@ const CoreSection: React.FC = () => {
           onInit={async () => {
             await initService()
             toast.success(t('settings.core.serviceDone.init'))
+            await afterServiceChange()
           }}
           onInstall={async () => {
             await installService()
             toast.success(t('settings.core.serviceDone.install'))
+            await afterServiceChange()
           }}
           onUninstall={async () => {
             await uninstallService()
@@ -543,10 +568,12 @@ const CoreSection: React.FC = () => {
           onStart={async () => {
             await startService()
             toast.success(t('settings.core.serviceDone.start'))
+            await afterServiceChange()
           }}
           onRestart={async () => {
             await restartService()
             toast.success(t('settings.core.serviceDone.restart'))
+            await afterServiceChange()
           }}
           onStop={async () => {
             await stopService()

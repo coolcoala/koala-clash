@@ -1,11 +1,13 @@
-import { servicePath } from '../utils/dirs'
+import { SERVICE_NAME, servicePath } from '../utils/dirs'
 import { execWithElevation } from '../utils/elevation'
 import { t } from '../utils/i18n'
 import { KeyManager } from './key'
-import { initServiceAPI, getServiceAxios, ping, test } from './api'
+import { initServiceAPI, getServiceAxios, ping, test, isServiceAuthError } from './api'
 import { getAppConfig, patchAppConfig } from '../config'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
+
+const execFilePromise = promisify(execFile)
 
 let keyManager: KeyManager | null = null
 
@@ -79,26 +81,76 @@ export function getAxios() {
   return getServiceAxios()
 }
 
+interface ServiceCommandResult {
+  msg?: string
+  error?: string
+  status?: { state?: string; error?: string }
+}
+
+// The service prints its result as an indented JSON object, possibly after other output. Only the
+// unindented braces delimit it, nested objects are indented.
+function parseServiceCommandResult(output: string): ServiceCommandResult | null {
+  let last: ServiceCommandResult | null = null
+  let lines: string[] = []
+  for (const line of output.split(/\r?\n/)) {
+    if (line === '{') {
+      lines = [line]
+      continue
+    }
+    if (lines.length === 0) continue
+    lines.push(line)
+    if (line !== '}') continue
+    try {
+      last = JSON.parse(lines.join('\n')) as ServiceCommandResult
+    } catch {
+      // ignore
+    }
+    lines = []
+  }
+  return last
+}
+
+// The service accepts requests only from the user it was initialised for
+async function authorizedPrincipalArgs(): Promise<string[]> {
+  if (process.platform === 'win32') {
+    // The user's own SID: an elevated token keeps it, so this also holds when run as admin
+    const { stdout } = await execFilePromise('whoami', ['/user', '/fo', 'csv', '/nh'])
+    const sid = stdout.match(/S-1-[\d-]+/)?.[0]
+    if (!sid) {
+      throw new Error(t('error.serviceInitFailed', { error: `whoami: ${stdout.trim()}` }))
+    }
+    return ['--authorized-sid', sid]
+  }
+  return ['--authorized-uid', String(process.getuid?.() ?? '')]
+}
+
+async function waitForServiceReady(timeoutMs = 15000): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  let lastError: unknown
+  while (Date.now() < deadline) {
+    try {
+      await test()
+      return
+    } catch (error) {
+      lastError = error
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  throw lastError
+}
+
 export async function initService(): Promise<void> {
-  keyManager = null
-
-  const newKeyManager = new KeyManager()
-  const keyPair = newKeyManager.generateKeyPair()
-
-  initServiceAPI(newKeyManager)
-
-  const publicKey = keyPair.publicKey
-
-  const execPath = servicePath()
+  // The key is kept across inits, so a running core's controller stays reachable
+  const currentKeyManager = await initKeyManager()
 
   try {
-    await execWithElevation(execPath, ['service', 'init', '--public-key', publicKey])
-
-    await patchAppConfig({
-      serviceAuthKey: `${keyPair.publicKey}:${keyPair.privateKey}`
-    })
-
-    keyManager = newKeyManager
+    await execWithElevation(servicePath(), [
+      'service',
+      'init',
+      '--public-key',
+      currentKeyManager.getPublicKey(),
+      ...(await authorizedPrincipalArgs())
+    ])
   } catch (error) {
     if (isUserCancelledError(error)) {
       throw new UserCancelledError()
@@ -110,7 +162,8 @@ export async function initService(): Promise<void> {
     )
   }
 
-  await new Promise((resolve) => setTimeout(resolve, 500))
+  // A running service restarts to pick up the key
+  await waitForServiceReady()
 }
 
 export async function installService(): Promise<void> {
@@ -131,10 +184,12 @@ export async function installService(): Promise<void> {
 }
 
 export async function uninstallService(): Promise<void> {
-  const execPath = servicePath()
+  // `service uninstall` stops the service first, and on Windows gives up on one already stopped
+  const stopped = process.platform === 'win32' && (await serviceStatus()) === 'stopped'
 
   try {
-    await execWithElevation(execPath, ['service', 'uninstall'])
+    if (stopped) await execWithElevation('sc.exe', ['delete', SERVICE_NAME])
+    else await execWithElevation(servicePath(), ['service', 'uninstall'])
   } catch (error) {
     if (isUserCancelledError(error)) {
       throw new UserCancelledError()
@@ -201,39 +256,42 @@ export async function restartService(): Promise<void> {
 export async function serviceStatus(): Promise<
   'running' | 'stopped' | 'not-installed' | 'paused' | 'unknown' | 'need-init'
 > {
-  const execPath = servicePath()
-  const execFilePromise = promisify(execFile)
+  let output: string
+  try {
+    const { stdout, stderr } = await execFilePromise(servicePath(), ['service', 'status'])
+    output = `${stdout}\n${stderr}`
+  } catch (error) {
+    // Exits non-zero for a service that is not installed, with the result still printed
+    const { stdout = '', stderr = '' } = error as { stdout?: string; stderr?: string }
+    output = `${stdout}\n${stderr}`
+  }
+  const state = parseServiceCommandResult(output)?.status?.state
+  if (state === 'not-installed') {
+    return 'not-installed'
+  }
 
   try {
-    const { stderr } = await execFilePromise(execPath, ['service', 'status'])
-    if (stderr.includes('the service is not installed')) {
-      return 'not-installed'
-    } else {
-      try {
-        await ping()
-        try {
-          const out = await test()
-          if (out && typeof out === 'object' && 'status' in out && out.status === 'error') {
-            return 'need-init'
-          }
-          return 'running'
-        } catch (e) {
-          return 'need-init'
-        }
-      } catch (e) {
-        return 'stopped'
-      }
-    }
+    await ping()
   } catch (error) {
-    return 'unknown'
+    // The pipe or socket is there but restricted to the user the service was initialised for
+    const message = error instanceof Error ? error.message : String(error)
+    if (/EACCES|EPERM|permission denied|access is denied/i.test(message)) {
+      return 'need-init'
+    }
+    return state === undefined ? 'unknown' : 'stopped'
+  }
+  try {
+    await test()
+    return 'running'
+  } catch (error) {
+    return isServiceAuthError(error) ? 'need-init' : 'unknown'
   }
 }
 
 export async function testServiceConnection(): Promise<boolean> {
   try {
-    const out = await test()
-    return !(out && typeof out === 'object' && 'status' in out && out.status === 'error');
-
+    await test()
+    return true
   } catch {
     return false
   }

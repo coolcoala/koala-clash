@@ -475,6 +475,7 @@ export default {
       proxyHost: '代理地址',
       howToWrite: '设置方式',
       onlyActiveInterface: '仅设置当前活动网卡',
+      restoreIfChanged: '被更改时自动恢复',
       uwp: 'Microsoft Store 应用',
       uwpHint: '默认无法使用系统代理',
       uwpOpen: '打开工具'
@@ -581,7 +582,6 @@ export default {
       elevated: '提权运行',
       serviceShort: '服务',
       serviceMode: '系统服务',
-      soon: '即将推出',
       task: '任务计划',
       taskHint: '使用 TUN 时免去 UAC 弹窗',
       taskOn: '已创建',
