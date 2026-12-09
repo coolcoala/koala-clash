@@ -493,8 +493,8 @@ const ConnectionTable: React.FC<Props> = ({
           size="icon-sm"
           className={
             connection.isActive
-              ? 'text-amber-500 hover:text-amber-600 hover:bg-amber-500/10 bg-zinc-900'
-              : 'text-destructive hover:text-destructive hover:bg-destructive/10 bg-zinc-900'
+              ? 'text-warning hover:text-warning hover:bg-warning/10 bg-card'
+              : 'text-destructive hover:text-destructive hover:bg-destructive/10 bg-card'
           }
           onClick={() => {
             close(connection.id)

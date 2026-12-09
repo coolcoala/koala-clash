@@ -61,7 +61,7 @@ function PopoverDescription({ className, ...props }: React.ComponentProps<'p'>) 
   return (
     <p
       data-slot="popover-description"
-      className={cn('text-foreground/60 text-sm leading-relaxed', className)}
+      className={cn('text-muted-foreground text-sm leading-relaxed', className)}
       {...props}
     />
   )

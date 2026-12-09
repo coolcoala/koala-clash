@@ -69,7 +69,10 @@ import { useScrollbarWidth } from './use-scrollbar-width'
 
 const keyOf = (item: OrderedRule): string => (item.own ? item.rule.id : `p:${item.rule.index}`)
 
-// «Все / Мои» on one track, the selected one lifted; 4px inset for Windows at 125%/175%
+// «Все / Мои» on one track, the selected one on a neutral card like the mode switchers. The track
+// keeps the toolbar's 32px: its edge is an inset ring rather than a border, so the 24px items fit
+// with the same 4px all round (whole device pixels at 125%/175% on Windows), and the item radius is
+// the track's minus that inset
 const ScopeSwitch: React.FC<{
   own: boolean
   onChange: (own: boolean) => void
@@ -81,9 +84,9 @@ const ScopeSwitch: React.FC<{
     <RadioGroup.Item
       value={value}
       className={cn(
-        'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none',
+        'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-sm border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors',
         'hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
-        'data-[state=checked]:bg-accent data-[state=checked]:text-foreground data-[state=checked]:shadow-sm data-[state=checked]:ring-1 data-[state=checked]:ring-stroke'
+        'data-[state=checked]:border-stroke data-[state=checked]:bg-card data-[state=checked]:text-foreground data-[state=checked]:shadow-sm'
       )}
     >
       {label}
@@ -96,7 +99,7 @@ const ScopeSwitch: React.FC<{
       onValueChange={(v) => onChange(v === 'own')}
       orientation="horizontal"
       aria-label={t('pages.rules.editor.scope')}
-      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-stroke bg-card/50 p-1 backdrop-blur-xl"
+      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg bg-foreground/5 p-1 inset-ring inset-ring-stroke"
     >
       {item('all', t('pages.rules.editor.all'), total)}
       {item('own', t('pages.rules.editor.own'), ownCount)}

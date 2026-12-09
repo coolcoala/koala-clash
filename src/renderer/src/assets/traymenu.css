@@ -15,7 +15,7 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
+  --muted-foreground: oklch(0.45 0.02 257);
   /* the main window background, see App.tsx */
   --app-bg: #c5d4f1;
   --stroke-power-off: oklch(0.8245 0.0724 24);
@@ -27,15 +27,16 @@
   --stroke: oklch(0.985 0 0);
   --accent: oklch(0.985 0 0);
   --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.49 0.195 27);
   --destructive-foreground: oklch(0.985 0 0);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: oklch(0.708 0 0);
-  --success: oklch(0.627 0.194 149.214);
+  /* the same values as main.css */
+  --success: oklch(0.45 0.12 152);
   --success-foreground: oklch(1 0 0);
-  --warning: oklch(0.769 0.188 70.08);
-  --warning-foreground: oklch(0.205 0 0);
+  --warning: oklch(0.48 0.12 58);
+  --warning-foreground: oklch(0.985 0 0);
 }
 
 .dark {
@@ -50,7 +51,7 @@
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
+  --muted-foreground: oklch(0.82 0.015 255);
   --app-bg: #080f16;
   --stroke-power-off: oklch(0.5682 0.0961 25);
   --gradient-start-power-off: oklch(0.7014 0.1722 25);
@@ -61,14 +62,14 @@
   --stroke: oklch(0.4903 0.0593 255.8);
   --accent: oklch(0.4289 0.0562 254.61);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --destructive-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.8 0.115 21);
+  --destructive-foreground: oklch(0.24 0.08 25);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.556 0 0);
-  --success: oklch(0.527 0.194 150.069);
-  --success-foreground: oklch(1 0 0);
-  --warning: oklch(0.769 0.188 70.08);
+  --success: oklch(0.8 0.17 152);
+  --success-foreground: oklch(0.22 0.05 152);
+  --warning: oklch(0.82 0.15 78);
   --warning-foreground: oklch(0.205 0 0);
 }
 

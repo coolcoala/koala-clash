@@ -109,11 +109,11 @@ const PermissionModal: React.FC<Props> = (props) => {
   }
 
   const getStatusBadgeClass = (coreName: 'mihomo' | 'mihomo-alpha'): string => {
-    if (hasPermission === null) return 'bg-muted-foreground text-white animate-pulse'
+    if (hasPermission === null) return 'bg-muted-foreground text-background animate-pulse'
     if (typeof hasPermission === 'boolean') {
-      return hasPermission ? 'bg-success text-white' : 'bg-warning text-white'
+      return hasPermission ? 'bg-success text-success-foreground' : 'bg-warning text-warning-foreground'
     }
-    return hasPermission[coreName] ? 'bg-success text-white' : 'bg-warning text-white'
+    return hasPermission[coreName] ? 'bg-success text-success-foreground' : 'bg-warning text-warning-foreground'
   }
 
   return (
@@ -144,12 +144,12 @@ const PermissionModal: React.FC<Props> = (props) => {
                       <Badge
                         className={`text-xs ${
                           hasPermission === null
-                            ? 'bg-muted-foreground text-white animate-pulse'
+                            ? 'bg-muted-foreground text-background animate-pulse'
                             : typeof hasPermission === 'boolean'
                               ? hasPermission
-                                ? 'bg-success text-white'
-                                : 'bg-warning text-white'
-                              : 'bg-muted-foreground text-white'
+                                ? 'bg-success text-success-foreground'
+                                : 'bg-warning text-warning-foreground'
+                              : 'bg-muted-foreground text-background'
                         }`}
                       >
                         {hasPermission === null

@@ -28,7 +28,7 @@ function Switch({
         data-slot="switch-thumb"
         className={cn(
           "pointer-events-none block rounded-full ring-0 transition-transform",
-          "data-[state=unchecked]:bg-muted-foreground/60 data-[state=checked]:bg-white",
+          "data-[state=unchecked]:bg-muted-foreground data-[state=checked]:bg-white",
           "group-data-[size=default]/switch:size-3.5 group-data-[size=sm]/switch:size-2.5",
           "data-[state=checked]:translate-x-[calc(100%+4px)] data-[state=unchecked]:translate-x-0.5"
         )}

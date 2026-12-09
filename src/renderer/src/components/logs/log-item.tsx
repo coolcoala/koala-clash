@@ -2,8 +2,8 @@ import { cn } from '@renderer/lib/utils'
 import React from 'react'
 
 const badgeMap: Record<LogLevel, string> = {
-  error: 'bg-destructive/15 text-destructive',
-  warning: 'bg-warning/20 text-amber-700 dark:text-warning',
+  error: 'bg-destructive text-destructive-foreground',
+  warning: 'bg-warning text-warning-foreground',
   info: 'bg-primary/10 text-primary',
   debug: 'bg-muted text-muted-foreground',
   silent: 'bg-muted text-muted-foreground'

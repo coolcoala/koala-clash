@@ -279,7 +279,7 @@ const TrayMenuApp: React.FC = () => {
   // test icon for a node nobody has measured yet
   const delayContent = (delay: number | undefined): React.ReactNode => {
     if (delay === undefined || delay < 0) {
-      return <Gauge className="size-3.5 text-muted-foreground/70" aria-hidden />
+      return <Gauge className="size-3.5 text-muted-foreground" aria-hidden />
     }
     if (pingDisplay === 'indicator') {
       return <DelayDot delay={delay} className={delayColorClass(delay)} />
@@ -353,12 +353,12 @@ const TrayMenuApp: React.FC = () => {
             <span className="truncate text-sm leading-none font-semibold uppercase">{status}</span>
             <div className="flex items-center gap-2.5 text-xs leading-none tabular-nums text-muted-foreground">
               <span className="flex items-center gap-1">
-                <ArrowUp className="size-3 text-gradient-end-power-on" aria-hidden />
+                <ArrowUp className="size-3 text-success" aria-hidden />
                 {calcTraffic(traffic.up)}/s
               </span>
               <span aria-hidden className="h-3 w-px bg-muted-foreground/40" />
               <span className="flex items-center gap-1">
-                <ArrowDown className="size-3 text-gradient-end-power-on" aria-hidden />
+                <ArrowDown className="size-3 text-success" aria-hidden />
                 {calcTraffic(traffic.down)}/s
               </span>
             </div>

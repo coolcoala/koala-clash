@@ -123,7 +123,7 @@ const CopyableValue: React.FC<CopyableValueProps> = ({ label, value, displayName
             onClick={handleSimpleCopy}
           >
             {copied ? (
-              <Check className="text-xs text-green-500" />
+              <Check className="text-xs text-success" />
             ) : (
               <Copy className="text-xs text-muted-foreground" />
             )}
@@ -144,8 +144,8 @@ const DetailRow: React.FC<{ label: string; children: React.ReactNode }> = ({ lab
 
 const Section: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
   <div>
-    <h4 className="text-xs font-medium text-muted-foreground/70 uppercase tracking-wider mb-1">{title}</h4>
-    <div className="rounded-lg bg-muted/30 px-3 py-1 divide-y divide-border/50">
+    <h4 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">{title}</h4>
+    <div className="rounded-lg border border-foreground/[0.06] bg-card px-3 py-1 divide-y divide-foreground/[0.06] dark:bg-muted/30">
       {children}
     </div>
   </div>

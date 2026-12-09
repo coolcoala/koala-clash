@@ -77,7 +77,7 @@ export function Group(props: {
             </h3>
           )}
           {props.description && (
-            <p className="text-xs text-muted-foreground/80">{props.description}</p>
+            <p className="text-xs text-muted-foreground">{props.description}</p>
           )}
         </div>
       )}
@@ -314,7 +314,7 @@ export function Segmented<T extends string>(props: {
       onValueChange={(v) => props.onChange(v as T)}
       orientation="horizontal"
       aria-label={props.ariaLabel}
-      className="inline-flex h-8 items-center rounded-lg border border-stroke bg-card/50 p-[3px] backdrop-blur-xl"
+      className="inline-flex h-8 items-center rounded-lg bg-card/50 p-1 inset-ring inset-ring-stroke backdrop-blur-xl"
     >
       {props.options.map((o) => (
         <RadioGroup.Item
@@ -322,7 +322,7 @@ export function Segmented<T extends string>(props: {
           value={o.value}
           disabled={o.disabled}
           className={cn(
-            'relative inline-flex h-full cursor-pointer items-center justify-center gap-1 rounded-md border border-transparent px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-all duration-200 hover:text-foreground',
+            'relative inline-flex h-full cursor-pointer items-center justify-center gap-1 rounded-sm border border-transparent px-2.5 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-all duration-200 hover:text-foreground',
             'focus-visible:ring-2 focus-visible:ring-ring/60 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:text-muted-foreground',
             'data-[state=checked]:border-stroke-power-on/50 data-[state=checked]:bg-gradient-to-br data-[state=checked]:from-gradient-start-power-on/15 data-[state=checked]:to-gradient-end-power-on/15 data-[state=checked]:text-foreground data-[state=checked]:shadow-sm'
           )}
@@ -516,7 +516,7 @@ export function StatusBadge(props: {
         className={cn(
           'size-1.5 rounded-full',
           props.tone === 'success' && 'bg-success',
-          props.tone === 'muted' && 'bg-muted-foreground/60',
+          props.tone === 'muted' && 'bg-muted-foreground',
           props.tone === 'warning' && 'bg-warning'
         )}
       />

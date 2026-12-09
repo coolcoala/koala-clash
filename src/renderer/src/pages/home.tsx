@@ -86,12 +86,12 @@ const TrafficTotals = memo(() => {
   return (
     <>
       <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <ArrowUp className="size-3.5 text-stroke-power-on" />
+        <ArrowUp className="size-3.5 text-success" />
         <span>{calcTraffic(upTotal)}</span>
       </div>
       <div className="h-3 w-px bg-stroke" />
       <div className="flex items-center gap-1.5 text-sm text-muted-foreground">
-        <ArrowDown className="size-3.5 text-stroke-power-on" />
+        <ArrowDown className="size-3.5 text-success" />
         <span>{calcTraffic(downTotal)}</span>
       </div>
     </>

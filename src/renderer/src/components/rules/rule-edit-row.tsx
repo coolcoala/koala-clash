@@ -90,7 +90,7 @@ const RuleEditRow: React.FC<Props> = (props) => {
             ref={setActivatorNodeRef}
             type="button"
             aria-label={t('pages.rules.editor.drag')}
-            className="cursor-grab touch-none rounded text-muted-foreground/70 outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 active:cursor-grabbing"
+            className="cursor-grab touch-none rounded text-muted-foreground outline-none hover:text-foreground focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 active:cursor-grabbing"
             onClick={(e) => e.stopPropagation()}
             {...attributes}
             {...listeners}

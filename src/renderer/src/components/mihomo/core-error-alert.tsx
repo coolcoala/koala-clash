@@ -65,7 +65,7 @@ const CoreErrorAlert: React.FC = () => {
           <AlertDialogDescription>{t(`coreError.${reasonKey}Description`)}</AlertDialogDescription>
         </AlertDialogHeader>
         {shown?.detail && (
-          <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-stroke bg-card/80 p-2 text-xs text-foreground/60 select-text">
+          <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg border border-stroke bg-card/80 p-2 text-xs text-muted-foreground select-text">
             {shown.detail}
           </pre>
         )}

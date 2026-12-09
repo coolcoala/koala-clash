@@ -110,7 +110,7 @@ const ProxyItem: React.FC<Props> = React.memo((props) => {
       className={cn(
         'w-full gap-0 py-0 rounded-lg cursor-pointer transition-all duration-150 relative overflow-hidden',
         fixed
-          ? 'bg-amber-500/8 hover:bg-amber-500/12 border-amber-500/40 shadow-sm shadow-amber-500/10'
+          ? 'bg-warning/8 hover:bg-warning/12 border-warning/40 shadow-sm shadow-warning/10'
           : selected
             ? 'bg-primary/10 hover:bg-primary/15 border-primary/30 shadow-sm shadow-primary/10'
             : 'hover:bg-accent/50'
@@ -138,7 +138,7 @@ const ProxyItem: React.FC<Props> = React.memo((props) => {
                   await mihomoUnfixedProxy(group.name)
                   mutateProxies()
                 }}
-                className="h-6 w-6 min-w-6 p-0 text-amber-500 hover:text-amber-600 opacity-60 hover:opacity-100"
+                className="h-6 w-6 min-w-6 p-0 text-warning hover:bg-warning/10"
               >
                 <MapPin className="text-xs" />
               </Button>

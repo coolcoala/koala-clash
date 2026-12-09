@@ -132,31 +132,31 @@ const ServiceModal: React.FC<Props> = (props) => {
   }
 
   const getServiceStatusBadgeClass = (): string => {
-    if (status === null) return 'bg-muted-foreground text-white animate-pulse'
+    if (status === null) return 'bg-muted-foreground text-background animate-pulse'
     switch (status) {
       case 'running':
-        return 'bg-success text-white'
+        return 'bg-success text-success-foreground'
       case 'stopped':
-        return 'bg-warning text-white'
+        return 'bg-warning text-warning-foreground'
       case 'not-installed':
-        return 'bg-destructive text-white'
+        return 'bg-destructive text-destructive-foreground'
       case 'need-init':
-        return 'bg-warning text-white'
+        return 'bg-warning text-warning-foreground'
       default:
-        return 'bg-muted-foreground text-white'
+        return 'bg-muted-foreground text-background'
     }
   }
 
   const getConnectionBadgeClass = (): string => {
     switch (connectionStatus) {
       case 'checking':
-        return 'bg-muted-foreground text-white animate-pulse'
+        return 'bg-muted-foreground text-background animate-pulse'
       case 'connected':
-        return 'bg-success text-white'
+        return 'bg-success text-success-foreground'
       case 'disconnected':
-        return 'bg-destructive text-white'
+        return 'bg-destructive text-destructive-foreground'
       default:
-        return 'bg-muted-foreground text-white'
+        return 'bg-muted-foreground text-background'
     }
   }
 
@@ -287,7 +287,7 @@ const ServiceModal: React.FC<Props> = (props) => {
               ) : (
                 <Button
                   size="sm"
-                  className="bg-success text-white hover:bg-success/90 shadow-sm"
+                  className="bg-success text-success-foreground hover:bg-success/90 shadow-sm"
                   onClick={() => handleAction(onStart, true)}
                   disabled={loading}
                 >

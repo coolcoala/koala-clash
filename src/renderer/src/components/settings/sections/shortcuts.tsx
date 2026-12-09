@@ -197,7 +197,7 @@ function ShortcutRow(props: { action: ShortcutAction }): React.JSX.Element {
               live ? (
                 <Keys accel={live} />
               ) : (
-                <span className="text-xs text-foreground/80">
+                <span className="text-xs text-foreground">
                   {t('settings.shortcuts.pressKeys')}
                 </span>
               )

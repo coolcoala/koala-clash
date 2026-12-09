@@ -180,8 +180,8 @@ const App: React.FC = () => {
           title={t('modal.confirmQuit')}
           description={
             <div>
-              <p className="text-sm text-gray-500 mt-2">{t('modal.quitWarning')}</p>
-              <p className="text-sm text-gray-400 mt-1">
+              <p className="text-sm text-muted-foreground mt-2">{t('modal.quitWarning')}</p>
+              <p className="text-sm text-muted-foreground mt-1">
                 {t('modal.quickQuitHint', { keys: platform === 'darwin' ? '⌘Q' : 'Ctrl+Q' })}
               </p>
             </div>
@@ -201,13 +201,13 @@ const App: React.FC = () => {
           title={t('modal.confirmImportProfile')}
           description={
             <div className="max-w-md">
-              <p className="text-sm text-gray-600 mb-2">
+              <p className="text-sm text-foreground mb-2">
                 {t('modal.nameLabel', { name: profileInstallData.name || t('common.unnamed') })}
               </p>
-              <p className="text-sm text-gray-600 mb-2 truncate">
+              <p className="text-sm text-foreground mb-2 truncate">
                 {t('modal.linkLabel', { url: profileInstallData.url })}
               </p>
-              <p className="text-sm text-orange-500 mt-2 text-balance">
+              <p className="text-sm text-warning mt-2 text-balance">
                 {t('modal.ensureTrustedSource')}
               </p>
             </div>

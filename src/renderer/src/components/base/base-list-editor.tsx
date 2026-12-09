@@ -171,7 +171,7 @@ const EditableList: React.FC<EditableListProps> = ({
                       <TooltipTrigger asChild>
                         <Input
                           className={
-                            part1Valid ? 'h-8' : 'h-8 border-red-500 ring-1 ring-red-500 rounded-lg'
+                            part1Valid ? 'h-8' : 'h-8 border-destructive ring-1 ring-destructive rounded-lg'
                           }
                           disabled={disabled}
                           placeholder={placeholder}
@@ -190,7 +190,7 @@ const EditableList: React.FC<EditableListProps> = ({
                       <TooltipTrigger asChild>
                         <Input
                           className={
-                            part2Valid ? 'h-8' : 'h-8 border-red-500 ring-1 ring-red-500 rounded-lg'
+                            part2Valid ? 'h-8' : 'h-8 border-destructive ring-1 ring-destructive rounded-lg'
                           }
                           disabled={disabled}
                           placeholder={part2Placeholder}
@@ -208,7 +208,7 @@ const EditableList: React.FC<EditableListProps> = ({
                 <Tooltip open={!part1Valid}>
                   <TooltipTrigger asChild>
                     <Input
-                      className={part1Valid ? 'h-8' : 'h-8 border-red-500 ring-1 ring-red-500 rounded-lg'}
+                      className={part1Valid ? 'h-8' : 'h-8 border-destructive ring-1 ring-destructive rounded-lg'}
                       disabled={disabled}
                       placeholder={placeholder}
                       value={entry.part1}
@@ -224,7 +224,7 @@ const EditableList: React.FC<EditableListProps> = ({
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="text-amber-500 hover:text-amber-600"
+                  className="text-warning hover:text-warning hover:bg-warning/10"
                   onClick={() => handleUpdate(idx, '', '')}
                 >
                   <Trash2 className="text-lg" />

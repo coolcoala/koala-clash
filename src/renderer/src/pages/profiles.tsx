@@ -221,7 +221,7 @@ const Profiles: React.FC = () => {
             <h2 className="text-muted-foreground text-lg font-medium">
               {t('pages.profiles.emptyTitle')}
             </h2>
-            <p className="text-muted-foreground/70 text-sm">
+            <p className="text-muted-foreground text-sm">
               {t('pages.profiles.emptyDescription')}
             </p>
           </div>

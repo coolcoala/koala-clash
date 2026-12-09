@@ -126,7 +126,7 @@ const Settings: React.FC = () => {
           {compact ? (
             <div aria-hidden className="mx-auto my-3 h-px w-5 shrink-0 bg-muted-foreground/30" />
           ) : (
-            <div className="mt-4 mb-1 shrink-0 px-2.5 text-xs font-medium text-muted-foreground/70">
+            <div className="mt-4 mb-1 shrink-0 px-2.5 text-xs font-medium text-muted-foreground">
               {t('settings.nav.expert')}
             </div>
           )}

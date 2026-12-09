@@ -80,7 +80,7 @@ const ProcessItemComponent: React.FC<Props> = ({ process, onClick }) => {
               <span className="text-sm font-medium truncate">{name}</span>
               <div className="flex items-center gap-1 shrink-0">
                 {hasActive && (
-                  <Badge className="min-w-5 h-5 justify-center px-1.5 leading-none text-[11px] bg-gradient-end-power-on text-white border-0">
+                  <Badge className="min-w-5 h-5 justify-center px-1.5 leading-none text-[11px] bg-success text-success-foreground border-0">
                     {process.activeCount}
                   </Badge>
                 )}
@@ -102,7 +102,7 @@ const ProcessItemComponent: React.FC<Props> = ({ process, onClick }) => {
                 <>
                   <span className="text-xs text-muted-foreground/40">|</span>
                   <span
-                    className={`text-xs ${hasActive ? 'text-gradient-end-power-on' : 'text-muted-foreground'}`}
+                    className={`text-xs ${hasActive ? 'text-success' : 'text-muted-foreground'}`}
                   >
                     {'\u2191'} {uploadSpeed || '0 B'}/s {'\u2193'} {downloadSpeed || '0 B'}/s
                   </span>
@@ -111,7 +111,7 @@ const ProcessItemComponent: React.FC<Props> = ({ process, onClick }) => {
             </div>
           </div>
           <div className="pr-3 shrink-0">
-            <ChevronRight className="text-muted-foreground/50 size-4" />
+            <ChevronRight className="text-muted-foreground size-4" />
           </div>
         </div>
       </div>
