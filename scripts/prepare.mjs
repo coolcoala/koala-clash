@@ -285,7 +285,7 @@ const resolveEnableLoopback = () =>
 // Koala Clash's fork of sparkle-service, at a tagged release: the rolling pre-release tag upstream
 // changed its auth while the client stayed behind (#105)
 const SERVICE_REPO = 'coolcoala/sparkle-service'
-const SERVICE_TAG = 'v0.4.0-koala.1'
+const SERVICE_TAG = 'v0.4.1'
 const resolveService = () => {
   const map = {
     'win32-x64': 'koala-clash-service-windows-amd64-v1',
