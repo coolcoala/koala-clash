@@ -41,7 +41,7 @@ const MIHOMO_ALPHA_MAP = {
 // Fetch the latest alpha release version from the version.txt file
 async function getLatestAlphaVersion() {
   try {
-    const response = await fetch(MIHOMO_ALPHA_VERSION_URL, {
+    const response = await fetchOk(MIHOMO_ALPHA_VERSION_URL, {
       method: 'GET'
     })
     let v = await response.text()
@@ -72,7 +72,7 @@ const MIHOMO_MAP = {
 // Fetch the latest release version from the version.txt file
 async function getLatestReleaseVersion() {
   try {
-    const response = await fetch(MIHOMO_VERSION_URL, {
+    const response = await fetchOk(MIHOMO_VERSION_URL, {
       method: 'GET'
     })
     let v = await response.text()
@@ -211,8 +211,8 @@ async function resolveSidecar(binInfo) {
       })
     }
   } catch (err) {
-    // 需要删除文件
-    fs.rmSync(sidecarPath)
+    // a failed download leaves no sidecar, and a throw here would hide the real error
+    fs.rmSync(sidecarPath, { force: true })
     throw err
   } finally {
     fs.rmSync(tempDir, { recursive: true })
@@ -247,7 +247,7 @@ async function resolveResource(binInfo) {
  * download file and save to `path`
  */
 async function downloadFile(url, path) {
-  const response = await fetch(url, {
+  const response = await fetchOk(url, {
     method: 'GET',
     headers: { 'Content-Type': 'application/octet-stream' }
   })
@@ -255,6 +255,17 @@ async function downloadFile(url, path) {
   fs.writeFileSync(path, new Uint8Array(buffer))
 
   console.log(`[INFO]: download finished "${url}"`)
+}
+
+/**
+ * fetch resolves on HTTP errors too, so a 404 would otherwise be saved as its error page
+ */
+async function fetchOk(url, init) {
+  const response = await fetch(url, init)
+  if (!response.ok) {
+    throw new Error(`download failed "${url}": HTTP ${response.status} ${response.statusText}`)
+  }
+  return response
 }
 
 const resolveMmdb = () =>
@@ -282,10 +293,9 @@ const resolveEnableLoopback = () =>
     file: 'enableLoopback.exe',
     downloadURL: `https://github.com/Kuingsmile/uwp-tool/releases/download/latest/enableLoopback.exe`
   })
-// Koala Clash's fork of sparkle-service, at a tagged release: the rolling pre-release tag upstream
-// changed its auth while the client stayed behind (#105)
+// Koala Clash's fork of sparkle-service, its latest release: never the rolling pre-release tag,
+// upstream's changed the auth while the client stayed behind (#105)
 const SERVICE_REPO = 'coolcoala/sparkle-service'
-const SERVICE_TAG = 'v0.4.1'
 const resolveService = () => {
   const map = {
     'win32-x64': 'koala-clash-service-windows-amd64-v1',
@@ -304,7 +314,7 @@ const resolveService = () => {
 
   return resolveResource({
     file: `koala-clash-service${ext}`,
-    downloadURL: `https://github.com/${SERVICE_REPO}/releases/download/${SERVICE_TAG}/${base}${ext}`,
+    downloadURL: `https://github.com/${SERVICE_REPO}/releases/latest/download/${base}${ext}`,
     needExecutable: true
   })
 }
@@ -322,18 +332,18 @@ const resolve7zip = () =>
 
 const resolveFont = async () => {
   // const targetPath = path.join(cwd, 'src', 'renderer', 'src', 'assets', 'NotoColorEmoji.ttf')
-  const targetPath = path.join(cwd, 'src', 'renderer', 'src', 'assets', 'twemoji.ttf')
+  const targetPath = path.join(cwd, 'src', 'renderer', 'src', 'assets', 'twemoji.woff2')
 
   if (fs.existsSync(targetPath)) {
     return
   }
   await downloadFile(
     // 'https://github.com/googlefonts/noto-emoji/raw/main/fonts/NotoColorEmoji.ttf',
-    'https://github.com/Sav22999/emoji/raw/refs/heads/master/font/twemoji.ttf',
+    'https://github.com/Sav22999/emoji/raw/refs/heads/master/font/twemoji.woff2',
     targetPath
   )
 
-  console.log(`[INFO]: twemoji.ttf finished`)
+  console.log(`[INFO]: twemoji.woff2 finished`)
 }
 
 const tasks = [

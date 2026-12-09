@@ -129,7 +129,7 @@ body {
 
 @font-face {
   font-family: 'twemoji';
-  src: url('./twemoji.ttf');
+  src: url('./twemoji.woff2') format('woff2');
 }
 
 /* Same as main.css: Windows has no flag emoji of its own */

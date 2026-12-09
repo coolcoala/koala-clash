@@ -8,6 +8,7 @@ out
 *.log*
 .idea
 *.ttf
+src/renderer/src/assets/twemoji.woff2
 .serena
 .zed
 *.tsbuildinfo

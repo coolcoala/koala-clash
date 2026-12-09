@@ -168,7 +168,7 @@
 
 @font-face {
   font-family: 'twemoji';
-  src: url('./twemoji.ttf');
+  src: url('./twemoji.woff2') format('woff2');
 }
 
 .driver-popover {
