@@ -1,5 +1,9 @@
 export { getAppConfig, patchAppConfig } from './app'
-export { getControledMihomoConfig, patchControledMihomoConfig } from './controledMihomo'
+export {
+  getControledMihomoConfig,
+  patchControledMihomoConfig,
+  removeLegacyControledMihomoKeys
+} from './controledMihomo'
 export {
   getProfile,
   getCurrentProfileItem,
@@ -16,6 +20,10 @@ export {
   getProfileStr,
   getProfileParseStr,
   setProfileStr,
+  resetProfileEdits,
+  getProfileBaseStr,
+  isProfileEdited,
+  ProfileEditsDroppedError,
   changeCurrentProfile,
   updateProfileItem,
   convertMrsRuleset

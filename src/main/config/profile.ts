@@ -1,9 +1,18 @@
-import { mihomoProfileWorkDir, mihomoWorkDir, profileConfigPath, profilePath, rulePath } from '../utils/dirs'
+import {
+  mihomoProfileWorkDir,
+  mihomoTestDir,
+  mihomoWorkDir,
+  profileBasePath,
+  profileConfigPath,
+  profilePatchPath,
+  profilePath,
+  rulePath
+} from '../utils/dirs'
 import { mkdir, readFile, rm, writeFile } from 'fs/promises'
-import { restartCore, waitForCoreStart } from '../core/manager'
+import { restartCore, testConfigFile, waitForCoreStart } from '../core/manager'
 import { getRuntimeConfig } from '../core/factory'
 import { isConfigRejection, mihomoHotReloadConfig } from '../core/mihomoApi'
-import { getCoreState } from '../core/status'
+import { CoreError, getCoreState } from '../core/status'
 import { getAppConfig, patchAppConfig } from './app'
 import { getControledMihomoConfig, patchControledMihomoConfig } from './controledMihomo'
 import { ipcMain } from 'electron'
@@ -20,6 +29,13 @@ import { decodeHeaderText } from '../utils/headers'
 import { getHWID, getDeviceOS, getOSVersion, getDeviceModel } from '../utils/deviceInfo'
 import { t } from '../utils/i18n'
 import { downloadCustomCss } from '../resolve/theme'
+import {
+  applyProfilePatch,
+  diffProfile,
+  parseProfilePatch,
+  serializeProfilePatch,
+  type PatchOp
+} from '../utils/profilePatch'
 
 let profileConfig: ProfileConfig // profile.yaml
 
@@ -128,7 +144,7 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
       throw new Error(t('error.duplicateProfile'))
     }
   }
-  const { item: newItem, hwidLimitSupportUrl } = await createProfile(item)
+  const { item: newItem, hwidLimitSupportUrl, editsDropped } = await createProfile(item)
   // The download above stays outside the lock, it can take long and changes nothing shared
   await withProfileLock(async () => {
     const config = await getProfileConfig()
@@ -151,9 +167,19 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
     }
   })
 
-  // The profile is already saved at this point, the error only reports the limit to the user
+  // The profile is already saved at this point, the errors only report to the user
   if (hwidLimitSupportUrl !== undefined) {
     throw new Error(`HWID_LIMIT:${hwidLimitSupportUrl}`)
+  }
+  if (editsDropped) {
+    throw new ProfileEditsDroppedError(newItem.name)
+  }
+}
+
+export class ProfileEditsDroppedError extends Error {
+  constructor(profileName: string) {
+    super(`${profileName}: ${t('error.profileEditsNotApplied')}`)
+    this.name = 'ProfileEditsDroppedError'
   }
 }
 
@@ -209,8 +235,8 @@ export async function removeProfileItem(id: string): Promise<void> {
       }
     }
     await saveProfileConfig(config)
-    if (existsSync(profilePath(id))) {
-      await rm(profilePath(id))
+    for (const file of [profilePath(id), profileBasePath(id), profilePatchPath(id)]) {
+      await rm(file, { force: true })
     }
     if (shouldRestart) {
       const { useHotReloadProfile = false } = await getAppConfig()
@@ -259,9 +285,10 @@ async function downloadLogoAsBase64(
 // HWID limit while updating an existing subscription; the profile is still updated in that case.
 export async function createProfile(
   item: Partial<ProfileItem>
-): Promise<{ item: ProfileItem; hwidLimitSupportUrl?: string }> {
+): Promise<{ item: ProfileItem; hwidLimitSupportUrl?: string; editsDropped?: boolean }> {
   const id = item.id || new Date().getTime().toString(16)
   let hwidLimitSupportUrl: string | undefined
+  let editsDropped = false
   const newItem = {
     id,
     name: item.name || (item.type === 'remote' ? 'Remote File' : 'Local File'),
@@ -451,16 +478,16 @@ export async function createProfile(
       } else if (newItem.verify) {
         verifyProfileStr(data)
       }
-      await setProfileStr(id, data)
+      editsDropped = !(await saveDownloadedProfile(id, data))
       break
     }
     case 'local': {
       const data = item.file || ''
-      await setProfileStr(id, data)
+      await writeProfileStr(id, data)
       break
     }
   }
-  return { item: newItem, hwidLimitSupportUrl }
+  return { item: newItem, hwidLimitSupportUrl, editsDropped }
 }
 
 function verifyProfileStr(data: string): void {
@@ -508,7 +535,120 @@ export async function getProfileParseStr(id: string | undefined): Promise<string
   return stringifyYaml(profile)
 }
 
+// Saves the profile as the user edited it. A subscription also keeps what they changed in it, to be
+// laid over its next versions
 export async function setProfileStr(id: string, content: string): Promise<void> {
+  let base = await readProfileBase(id)
+  if (base === undefined && (await getProfileItem(id))?.type === 'remote') {
+    // Subscriptions downloaded by older versions have no base yet; it is the profile before this edit
+    base = await getProfileStr(id)
+    await writeFile(profileBasePath(id), base, 'utf-8')
+  }
+  const baseProfile = base === undefined ? undefined : parseProfileMap(base)
+  // A subscription over the device limit may have delivered nothing to compare against
+  if (baseProfile && Object.keys(baseProfile).length > 0) {
+    await writeProfilePatch(id, diffProfile(baseProfile, parseYaml(content)))
+  }
+  await writeProfileStr(id, content)
+}
+
+// Drops the user's edits of a subscription, going back to it as it was downloaded
+export async function resetProfileEdits(id: string): Promise<void> {
+  await withProfileLock(async () => {
+    await rm(profilePatchPath(id), { force: true })
+    const base = await readProfileBase(id)
+    if (base !== undefined) await writeProfileStr(id, base)
+  })
+}
+
+export async function getProfileBaseStr(id: string): Promise<string | null> {
+  return (await readProfileBase(id)) ?? null
+}
+
+export async function isProfileEdited(id: string): Promise<boolean> {
+  return existsSync(profilePatchPath(id))
+}
+
+async function readProfileBase(id: string): Promise<string | undefined> {
+  if (!existsSync(profileBasePath(id))) return undefined
+  return await readFile(profileBasePath(id), 'utf-8')
+}
+
+async function readProfilePatch(id: string): Promise<PatchOp[]> {
+  if (!existsSync(profilePatchPath(id))) return []
+  try {
+    return parseProfilePatch(await readFile(profilePatchPath(id), 'utf-8'))
+  } catch {
+    return []
+  }
+}
+
+async function writeProfilePatch(id: string, ops: PatchOp[]): Promise<void> {
+  if (ops.length) {
+    await writeFile(profilePatchPath(id), serializeProfilePatch(ops), 'utf-8')
+  } else {
+    await rm(profilePatchPath(id), { force: true })
+  }
+}
+
+function parseProfileMap(content: string): Record<string, unknown> | undefined {
+  try {
+    const profile = parseYaml(content)
+    return typeof profile === 'object' && profile !== null && !Array.isArray(profile)
+      ? (profile as Record<string, unknown>)
+      : undefined
+  } catch {
+    return undefined
+  }
+}
+
+// Saves a newly downloaded subscription with the user's edits laid over it. Returns false when they
+// had to be left out
+async function saveDownloadedProfile(id: string, data: string): Promise<boolean> {
+  await writeFile(profileBasePath(id), data, 'utf-8')
+  const patch = await readProfilePatch(id)
+  const profile = parseProfileMap(data)
+  if (!patch.length || !profile || Object.keys(profile).length === 0) {
+    await writeProfileStr(id, data)
+    return true
+  }
+  const edited = await applyProfileEdits(id, data, patch)
+  await writeProfileStr(id, edited ?? data)
+  return edited !== undefined
+}
+
+// The subscription with the user's edits, unless mihomo rejects it only because of them, e.g. a
+// group of theirs naming a proxy the subscription no longer has. The edits stay saved for the next version
+async function applyProfileEdits(
+  id: string,
+  data: string,
+  patch: PatchOp[]
+): Promise<string | undefined> {
+  let edited: string
+  try {
+    edited = applyProfilePatch(data, patch)
+  } catch {
+    return undefined
+  }
+  if (await isProfileAccepted(id, edited)) return edited
+  return (await isProfileAccepted(id, data)) ? undefined : edited
+}
+
+async function isProfileAccepted(id: string, content: string): Promise<boolean> {
+  const file = join(mihomoTestDir(), `profile-${id}.yaml`)
+  await writeFile(file, content, 'utf-8')
+  try {
+    await testConfigFile(file)
+    return true
+  } catch (e) {
+    // A core that cannot run says nothing about the profile
+    return !(e instanceof CoreError && e.reason === 'config-invalid')
+  } finally {
+    await rm(file, { force: true })
+  }
+}
+
+async function writeProfileStr(id: string, content: string): Promise<void> {
   const { current } = await getProfileConfig()
   await writeFile(profilePath(id), content, 'utf-8')
   if (current === id) {

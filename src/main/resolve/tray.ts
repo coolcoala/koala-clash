@@ -312,11 +312,7 @@ export const buildContextMenu = async (): Promise<Menu> => {
         const enable = !currentEnabled
         try {
           if (mainSwitchMode === 'tun') {
-            if (enable) {
-              await patchControledMihomoConfig({ tun: { enable }, dns: { enable: true } })
-            } else {
-              await patchControledMihomoConfig({ tun: { enable } })
-            }
+            await patchControledMihomoConfig({ tun: { enable } })
             mainWindow?.webContents.send('controledMihomoConfigUpdated')
             floatingWindow?.webContents.send('controledMihomoConfigUpdated')
           } else {

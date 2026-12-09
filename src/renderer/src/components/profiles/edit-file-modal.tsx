@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import {
   Dialog,
   DialogClose,
@@ -10,7 +11,13 @@ import {
 import { Button } from '@renderer/components/ui/button'
 import { Switch } from '@renderer/components/ui/switch'
 import { BaseEditor } from '../base/base-editor-lazy'
-import { getProfileStr, setProfileStr } from '@renderer/utils/ipc'
+import {
+  getProfileBaseStr,
+  getProfileStr,
+  isProfileEdited,
+  resetProfileEdits,
+  setProfileStr
+} from '@renderer/utils/ipc'
 import ConfirmModal from '../base/base-confirm'
 import { useTranslation } from 'react-i18next'
 
@@ -24,6 +31,10 @@ const EditFileModal: React.FC<Props> = (props) => {
   const { id, onClose } = props
   const [currData, setCurrData] = useState('')
   const [originalData, setOriginalData] = useState('')
+  // The subscription as downloaded, which the user's saved edits are measured against
+  const [baseData, setBaseData] = useState<string | null>(null)
+  const [edited, setEdited] = useState(false)
+  const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false)
   const [isDiff, setIsDiff] = useState(false)
   const [sideBySide, setSideBySide] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
@@ -43,9 +54,15 @@ const EditFileModal: React.FC<Props> = (props) => {
   }
 
   const getContent = async (): Promise<void> => {
-    const data = await getProfileStr(id)
+    const [data, base, hasEdits] = await Promise.all([
+      getProfileStr(id),
+      getProfileBaseStr(id),
+      isProfileEdited(id)
+    ])
     setCurrData(data)
     setOriginalData(data)
+    setBaseData(base)
+    setEdited(hasEdits)
   }
 
   useEffect(() => {
@@ -82,6 +99,22 @@ const EditFileModal: React.FC<Props> = (props) => {
           onConfirm={discardAndClose}
         />
       )}
+      {isResetConfirmOpen && (
+        <ConfirmModal
+          title={t('profile.resetEditsTitle')}
+          description={t('profile.resetEditsDescription')}
+          confirmText={t('profile.resetEdits')}
+          onChange={setIsResetConfirmOpen}
+          onConfirm={async () => {
+            try {
+              await resetProfileEdits(id)
+              await getContent()
+            } catch (e) {
+              toast.error(`${e}`)
+            }
+          }}
+        />
+      )}
       <DialogClose asChild>
         <button ref={dialogCloseRef} type="button" className="hidden" tabIndex={-1} />
       </DialogClose>
@@ -96,7 +129,7 @@ const EditFileModal: React.FC<Props> = (props) => {
           <BaseEditor
             language="yaml"
             value={currData}
-            originalValue={isDiff ? originalData : undefined}
+            originalValue={isDiff ? (baseData ?? originalData) : undefined}
             onChange={(value) => setCurrData(value)}
             diffRenderSideBySide={sideBySide}
           />
@@ -111,7 +144,7 @@ const EditFileModal: React.FC<Props> = (props) => {
                   if (!checked) setSideBySide(false)
                 }}
               />
-              {t('profile.showChanges')}
+              {baseData !== null ? t('profile.compareWithSubscription') : t('profile.showChanges')}
             </label>
             {isDiff && (
               <label className="flex items-center gap-2 text-sm">
@@ -121,6 +154,11 @@ const EditFileModal: React.FC<Props> = (props) => {
             )}
           </div>
           <div className="flex gap-2">
+            {edited && (
+              <Button size="sm" variant="ghost" onClick={() => setIsResetConfirmOpen(true)}>
+                {t('profile.resetEdits')}
+              </Button>
+            )}
             <Button
               size="sm"
               variant="ghost"
@@ -138,7 +176,12 @@ const EditFileModal: React.FC<Props> = (props) => {
             <Button
               size="sm"
               onClick={async () => {
-                await setProfileStr(id, currData)
+                try {
+                  await setProfileStr(id, currData)
+                } catch (e) {
+                  toast.error(`${e}`)
+                  return
+                }
                 setOriginalData(currData)
                 forceCloseRef.current = true
                 closeWithAnimation()

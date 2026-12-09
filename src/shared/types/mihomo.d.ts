@@ -63,6 +63,26 @@ interface MihomoPortInfo {
   fromProfile: boolean
 }
 
+type MihomoGeoUrlKey = 'geoip' | 'geosite' | 'mmdb' | 'asn'
+
+// The four URLs of `geox-url` are settings of their own
+type MihomoGeoKey = MihomoGeoUrlKey | 'geodata-mode' | 'geo-auto-update' | 'geo-update-interval'
+
+interface MihomoSettingInfo<T> {
+  // the value mihomo is configured with
+  value: T
+  // the value declared by the current profile, if any
+  profileValue?: T
+  // true when the profile's value is used instead of the app setting
+  fromProfile: boolean
+}
+
+type MihomoGeoSettings = Record<MihomoGeoUrlKey, MihomoSettingInfo<string>> & {
+  'geodata-mode': MihomoSettingInfo<boolean>
+  'geo-auto-update': MihomoSettingInfo<boolean>
+  'geo-update-interval': MihomoSettingInfo<number>
+}
+
 interface MihomoLogLevelInfo {
   // the level mihomo logs at
   value: LogLevel

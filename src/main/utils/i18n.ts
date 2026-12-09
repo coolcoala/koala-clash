@@ -124,6 +124,8 @@ const zhCN: LocaleTranslations = {
     certVerificationFailed: '证书验证失败',
     requestFailed: '请求失败',
     duplicateProfile: '该订阅已存在',
+    profileEditsNotApplied:
+      '订阅已更新，但未应用您的修改：内核不接受修改后的新版本配置，请在配置编辑器中检查',
     subscriptionFormatError: '订阅格式错误，无法解析为有效的配置文件',
     invalidEncryptionFormat: '无效的加密格式',
     corePathError: '内核路径错误',
@@ -264,6 +266,8 @@ const enUS: LocaleTranslations = {
     certVerificationFailed: 'Certificate verification failed',
     requestFailed: 'Request failed',
     duplicateProfile: 'This subscription already exists',
+    profileEditsNotApplied:
+      'the subscription was updated without your edits: the core rejects its new version with them. Check them in the profile editor',
     subscriptionFormatError: 'Subscription format error, unable to parse as valid configuration',
     invalidEncryptionFormat: 'Invalid encryption format',
     corePathError: 'Core path error',
@@ -405,6 +409,8 @@ const ruRU: LocaleTranslations = {
     certVerificationFailed: 'Ошибка проверки сертификата',
     requestFailed: 'Ошибка запроса',
     duplicateProfile: 'Эта подписка уже существует',
+    profileEditsNotApplied:
+      'подписка обновлена без ваших правок: с ними ядро не принимает её новую версию. Проверьте правки в редакторе профиля',
     subscriptionFormatError: 'Неверный формат подписки: не удалось разобрать конфигурационный файл',
     invalidEncryptionFormat: 'Недопустимый формат шифрования',
     corePathError: 'Ошибка пути к ядру',

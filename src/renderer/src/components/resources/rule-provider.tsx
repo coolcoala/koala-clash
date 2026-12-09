@@ -12,12 +12,26 @@ import SettingCard from '../base/base-setting-card'
 import SettingItem from '../base/base-setting-item'
 import { Button } from '@renderer/components/ui/button'
 import { Badge } from '@renderer/components/ui/badge'
-import dayjs from 'dayjs'
+import { Separator } from '@renderer/components/ui/separator'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { useTranslation } from 'react-i18next'
-import { FilePenLine, FileText, RefreshCcw } from 'lucide-react'
+import ProviderItem from './provider-item'
+
+// mihomo reports its own identifiers; unknown ones are shown as they are
+const BEHAVIOR_LABELS: Record<string, string> = {
+  Domain: 'resources.behaviorDomain',
+  IPCIDR: 'resources.behaviorIPCIDR',
+  Classical: 'resources.behaviorClassical'
+}
+
+const FORMATS: Record<string, { chip: string; label: string }> = {
+  YamlRule: { chip: 'YAML', label: 'resources.formatYaml' },
+  TextRule: { chip: 'TXT', label: 'resources.formatText' },
+  MrsRule: { chip: 'MRS', label: 'resources.formatMrs' }
+}
 
 const RuleProvider: React.FC = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [showDetails, setShowDetails] = useState({
     show: false,
     path: '',
@@ -91,6 +105,24 @@ const RuleProvider: React.FC = () => {
     return null
   }
 
+  const renderFormat = (format: string): React.ReactNode => {
+    // Inline providers have no file, so no format
+    if (!format) return null
+    const known = FORMATS[format]
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="outline" className="font-mono text-muted-foreground">
+            {known?.chip ?? format}
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent>
+          {t('resources.formatTooltip', { format: known ? t(known.label) : format })}
+        </TooltipContent>
+      </Tooltip>
+    )
+  }
+
   return (
     <SettingCard>
       {showDetails.show && (
@@ -126,66 +158,40 @@ const RuleProvider: React.FC = () => {
           {t('resources.updateAll')}
         </Button>
       </SettingItem>
-      {providers.map((provider, index) => (
-        <Fragment key={provider.name}>
-          <SettingItem
-            title={provider.name}
-            actions={
-              <Badge className="ml-2">
-                {provider.ruleCount}
-              </Badge>
-            }
-          >
-            <div className="flex h-8 leading-8 text-foreground-500">
-              <div>{dayjs(provider.updatedAt).fromNow()}</div>
-              <Button
-                title={
-                  provider.vehicleType == 'File' ? t('resources.edit') : t('resources.view')
-                }
-                className="ml-2"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => {
-                  setShowDetails({
-                    show: false,
-                    privderType: 'rule-providers',
-                    path: provider.name,
-                    type: provider.vehicleType,
-                    title: provider.name,
-                    format: provider.format,
-                    behavior: provider.behavior || 'domain'
-                  })
-                }}
-              >
-                {provider.vehicleType == 'File' ? (
-                  <FilePenLine className={`text-lg`} />
-                ) : (
-                  <FileText className={`text-lg`} />
-                )}
-              </Button>
-              <Button
-                title={t('common.update')}
-                className="ml-2"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => {
-                  onUpdate(provider.name, index)
-                }}
-              >
-                <RefreshCcw className={`text-lg ${updating[index] ? 'animate-spin' : ''}`} />
-              </Button>
-            </div>
-          </SettingItem>
-          <SettingItem
-            title={<div className="text-foreground-500">{provider.format || 'InlineRule'}</div>}
-            divider={index !== providers.length - 1}
-          >
-            <div className="h-8 leading-8 text-foreground-500">
-              {provider.vehicleType}::{provider.behavior}
-            </div>
-          </SettingItem>
-        </Fragment>
-      ))}
+      {providers.map((provider, index) => {
+        const behavior = BEHAVIOR_LABELS[provider.behavior]
+        return (
+          <Fragment key={provider.name}>
+            <ProviderItem
+              name={provider.name}
+              tag={renderFormat(provider.format)}
+              facts={[
+                behavior ? t(behavior) : provider.behavior,
+                t('resources.ruleCount', {
+                  count: provider.ruleCount,
+                  formatted: provider.ruleCount.toLocaleString(i18n.language)
+                })
+              ]}
+              vehicleType={provider.vehicleType}
+              updatedAt={provider.updatedAt}
+              updating={!!updating[index]}
+              onView={() => {
+                setShowDetails({
+                  show: false,
+                  privderType: 'rule-providers',
+                  path: provider.name,
+                  type: provider.vehicleType,
+                  title: provider.name,
+                  format: provider.format,
+                  behavior: provider.behavior || 'domain'
+                })
+              }}
+              onUpdate={() => onUpdate(provider.name, index)}
+            />
+            {index !== providers.length - 1 && <Separator className="my-2" />}
+          </Fragment>
+        )
+      })}
     </SettingCard>
   )
 }

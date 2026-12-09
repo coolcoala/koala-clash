@@ -43,7 +43,7 @@ export async function setConnectionEnabled(enable: boolean, deps: ConnectionDeps
 
   if (enable) {
     if (mainSwitchMode === 'tun') {
-      await patchControledMihomoConfig({ tun: { enable: true }, dns: { enable: true } })
+      await patchControledMihomoConfig({ tun: { enable: true } })
       await mihomoHotReloadConfig()
     } else {
       if (isConnectionSwitchBlocked(appConfig, controledMihomoConfig)) return

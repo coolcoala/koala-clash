@@ -14,6 +14,11 @@ export function stringifyYaml(data: unknown): string {
   return yaml.stringify(data)
 }
 
+// Like parseYaml, but keeps the comments and layout of the text for writing it back
+export function parseYamlDocument(content: string): yaml.Document {
+  return yaml.parseDocument(addYamlTagsToProxiesShortId(content), { merge: true })
+}
+
 function addYamlTagsToProxiesShortId(yamlContent: string, includeNestedProxies = false): string {
   if (!yamlContent.includes('proxies:') || !yamlContent.includes('short-id:')) {
     return yamlContent

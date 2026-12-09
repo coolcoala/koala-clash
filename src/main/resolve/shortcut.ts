@@ -73,11 +73,7 @@ export async function registerShortcut(
         const { tun } = await getControledMihomoConfig()
         const enable = tun?.enable ?? false
         try {
-          if (!enable) {
-            await patchControledMihomoConfig({ tun: { enable: !enable }, dns: { enable: true } })
-          } else {
-            await patchControledMihomoConfig({ tun: { enable: !enable } })
-          }
+          await patchControledMihomoConfig({ tun: { enable: !enable } })
           new Notification({
             title: !enable ? t('notification.tunEnabled') : t('notification.tunDisabled')
           }).show()

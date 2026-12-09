@@ -1,4 +1,5 @@
-import { addProfileItem, getProfileConfig } from '../config'
+import { app, Notification } from 'electron'
+import { addProfileItem, getProfileConfig, ProfileEditsDroppedError } from '../config'
 
 const TICK_INTERVAL_MS = 60_000
 const START_DELAY_MS = 10_000
@@ -23,8 +24,12 @@ async function runTick(): Promise<void> {
       inFlight.add(item.id)
       try {
         await addProfileItem(item)
-      } catch {
-        // next tick will retry
+      } catch (e) {
+        // The profile did update, the user would not notice their edits missing otherwise
+        if (e instanceof ProfileEditsDroppedError) {
+          new Notification({ title: app.getName(), body: e.message }).show()
+        }
+        // anything else, the next tick retries
       } finally {
         inFlight.delete(item.id)
       }

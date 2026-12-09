@@ -47,8 +47,6 @@ import {
 import React, { useState } from 'react'
 import useSWR from 'swr'
 import ControllerSetting from '@renderer/components/mihomo/controller-setting'
-import EnvSetting from '@renderer/components/mihomo/env-setting'
-import AdvancedSetting from '@renderer/components/mihomo/advanced-settings'
 import { useTranslation } from 'react-i18next'
 import { CloudDownload, Download, RotateCcw } from 'lucide-react'
 
@@ -474,8 +472,6 @@ const Mihomo: React.FC = () => {
       </SettingCard>
       <PortSetting />
       <ControllerSetting />
-      <EnvSetting />
-      <AdvancedSetting />
     </BasePage>
   )
 }

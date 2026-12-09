@@ -12,8 +12,6 @@ const pageLoaders = {
   proxies: () => import('@renderer/pages/proxies'),
   rules: () => import('@renderer/pages/rules'),
   resources: () => import('@renderer/pages/resources'),
-  dns: () => import('@renderer/pages/dns'),
-  sniffer: () => import('@renderer/pages/sniffer'),
   logs: () => import('@renderer/pages/logs'),
   connections: () => import('@renderer/pages/connections'),
   profiles: () => import('@renderer/pages/profiles'),
@@ -26,8 +24,6 @@ const Tun = lazy(pageLoaders.tun)
 const Proxies = lazy(pageLoaders.proxies)
 const Rules = lazy(pageLoaders.rules)
 const Resources = lazy(pageLoaders.resources)
-const DNS = lazy(pageLoaders.dns)
-const Sniffer = lazy(pageLoaders.sniffer)
 const Logs = lazy(pageLoaders.logs)
 const Connections = lazy(pageLoaders.connections)
 const Profiles = lazy(pageLoaders.profiles)
@@ -46,8 +42,6 @@ export const preloadPages = (): (() => void) => {
     pageLoaders.mihomo,
     pageLoaders.sysproxy,
     pageLoaders.tun,
-    pageLoaders.dns,
-    pageLoaders.sniffer,
     pageLoaders.resources
   ]
   let stopped = false
@@ -94,14 +88,6 @@ const routes = [
   {
     path: '/resources',
     element: <Resources />
-  },
-  {
-    path: '/dns',
-    element: <DNS />
-  },
-  {
-    path: '/sniffer',
-    element: <Sniffer />
   },
   {
     path: '/logs',

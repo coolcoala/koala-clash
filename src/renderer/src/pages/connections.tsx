@@ -36,7 +36,6 @@ import ConnectionSettingModal from '@renderer/components/connections/connection-
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { includesIgnoreCase } from '@renderer/utils/includes'
 import { useIconsStore, useProcessAppName, useProcessIcon } from '@renderer/store/icons-store'
-import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { useTranslation } from 'react-i18next'
 import {
   AppWindow,
@@ -57,8 +56,6 @@ import {
 
 const Connections: React.FC = () => {
   const { t } = useTranslation()
-  const { controledMihomoConfig } = useControledMihomoConfig()
-  const { 'find-process-mode': findProcessMode = 'always' } = controledMihomoConfig || {}
   const [filter, setFilter] = useState('')
   const { appConfig, patchAppConfig } = useAppConfig()
   const {
@@ -402,7 +399,7 @@ const Connections: React.FC = () => {
     return closedConnections.filter(matchesSelectedProcess).length
   }, [closedConnections, selectedProcess, matchesSelectedProcess])
 
-  const iconEnabled = displayIcon && findProcessMode !== 'off'
+  const iconEnabled = displayIcon
 
   // Whether we are in the process list view (level 1) or connections view (level 2)
   // In classic mode, we never show the process list

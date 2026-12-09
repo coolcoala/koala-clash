@@ -219,6 +219,19 @@ export async function setProfileStr(id: string, str: string): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('setProfileStr', id, str))
 }
 
+export async function resetProfileEdits(id: string): Promise<void> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('resetProfileEdits', id))
+}
+
+// The subscription as it was last downloaded, before the user's edits; null for local profiles
+export async function getProfileBaseStr(id: string): Promise<string | null> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getProfileBaseStr', id))
+}
+
+export async function isProfileEdited(id: string): Promise<boolean> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('isProfileEdited', id))
+}
+
 export async function restartCore(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('restartCore'))
 }
@@ -351,6 +364,10 @@ export async function getEffectivePorts(): Promise<Record<MihomoPortKey, MihomoP
 
 export async function getEffectiveLogLevel(): Promise<MihomoLogLevelInfo> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getEffectiveLogLevel'))
+}
+
+export async function getEffectiveGeo(): Promise<MihomoGeoSettings> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getEffectiveGeo'))
 }
 
 export async function checkUpdate(): Promise<AppVersion | undefined> {

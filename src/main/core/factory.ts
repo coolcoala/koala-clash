@@ -9,7 +9,12 @@ import { mihomoProfileWorkDir, mihomoWorkConfigPath, rulePath } from '../utils/d
 import { parseYaml, stringifyYaml } from '../utils/yaml'
 import { mkdir, readFile, writeFile } from 'fs/promises'
 import { deepMerge } from '../utils/merge'
-import { defaultControledMihomoConfig } from '../utils/template'
+import {
+  defaultControledMihomoConfig,
+  defaultDnsConfig,
+  defaultFindProcessMode,
+  defaultTunConfig
+} from '../utils/template'
 import { linkGeoFiles } from '../utils/geo'
 import { existsSync } from 'fs'
 
@@ -30,6 +35,10 @@ export const PORT_KEYS: readonly MihomoPortKey[] = [
   'tproxy-port',
   'mixed-port'
 ]
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
 
 function isLogLevel(value: unknown): value is LogLevel {
   return LOG_LEVELS.includes(value as LogLevel)
@@ -98,6 +107,67 @@ export async function getEffectiveLogLevel(): Promise<MihomoLogLevelInfo> {
   )
 }
 
+export const GEO_URL_KEYS: readonly MihomoGeoUrlKey[] = ['geoip', 'geosite', 'mmdb', 'asn']
+
+export const GEO_KEYS: readonly MihomoGeoKey[] = [
+  ...GEO_URL_KEYS,
+  'geodata-mode',
+  'geo-auto-update',
+  'geo-update-interval'
+]
+
+export function geoSetting(config: Partial<MihomoConfig>, key: MihomoGeoKey): unknown {
+  if ((GEO_URL_KEYS as readonly string[]).includes(key)) {
+    const urls = config['geox-url']
+    return isPlainObject(urls) ? urls[key] : undefined
+  }
+  return config[key]
+}
+
+function isGeoValue(key: MihomoGeoKey, value: unknown): boolean {
+  switch (key) {
+    case 'geodata-mode':
+    case 'geo-auto-update':
+      return typeof value === 'boolean'
+    case 'geo-update-interval':
+      return Number.isInteger(value) && (value as number) > 0
+    default:
+      return typeof value === 'string' && value !== ''
+  }
+}
+
+// Like the ports, a geo setting declared by the profile wins unless the user has set it in the app.
+// The geo databases are shared by all profiles, so they follow the current one
+function resolveGeo(
+  profile: Partial<MihomoConfig>,
+  controledMihomoConfig: Partial<MihomoConfig>,
+  customGeo: MihomoGeoKey[]
+): MihomoGeoSettings {
+  const geo = {} as Record<MihomoGeoKey, MihomoSettingInfo<unknown>>
+  for (const key of GEO_KEYS) {
+    const declared = geoSetting(profile, key)
+    const profileValue = isGeoValue(key, declared) ? declared : undefined
+    const fromProfile = profileValue !== undefined && !customGeo.includes(key)
+    const controled = geoSetting(controledMihomoConfig, key)
+    geo[key] = {
+      value: fromProfile
+        ? profileValue
+        : isGeoValue(key, controled)
+          ? controled
+          : geoSetting(defaultControledMihomoConfig, key),
+      profileValue,
+      fromProfile
+    }
+  }
+  return geo as MihomoGeoSettings
+}
+
+export async function getEffectiveGeo(): Promise<MihomoGeoSettings> {
+  const { current } = await getProfileConfig()
+  const { customGeo = [] } = await getAppConfig()
+  return resolveGeo(await getProfile(current), await getControledMihomoConfig(), customGeo)
+}
+
 // 辅助函数：处理带偏移量的规则
 function processRulesWithOffset(ruleStrings: string[], currentRules: string[], isAppend = false) {
   const normalRules: string[] = []
@@ -134,11 +204,9 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
   const appConfig = await getAppConfig()
   const {
     diffWorkDir = false,
-    controlDns = true,
-    controlSniff = true,
-    controlTun = false,
     customPorts = [],
-    customLogLevel = false
+    customLogLevel = false,
+    customGeo = []
   } = appConfig
   const proxyModeEnabled = appConfig.proxyMode ?? false
   const currentProfile = await getProfile(current)
@@ -153,20 +221,32 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
   for (const key of PORT_KEYS) {
     if (ports[key].fromProfile) delete configToMerge[key]
   }
-  if (!controlDns && currentProfile.dns) {
-    delete configToMerge.dns
-    delete configToMerge.hosts
+  const geo = resolveGeo(currentProfile, controledMihomoConfig, customGeo)
+  const profileGeoxUrl = isPlainObject(currentProfile['geox-url']) ? currentProfile['geox-url'] : {}
+  currentProfile['geox-url'] = {
+    ...profileGeoxUrl,
+    ...Object.fromEntries(GEO_URL_KEYS.map((key) => [key, geo[key].value]))
   }
-  if (!controlSniff && currentProfile.sniffer) {
-    delete configToMerge.sniffer
+  currentProfile['geodata-mode'] = geo['geodata-mode'].value
+  currentProfile['geo-auto-update'] = geo['geo-auto-update'].value
+  currentProfile['geo-update-interval'] = geo['geo-update-interval'].value
+  delete configToMerge['geox-url']
+  delete configToMerge['geodata-mode']
+  delete configToMerge['geo-auto-update']
+  delete configToMerge['geo-update-interval']
+  // The app only turns TUN on and off; the rest is the profile's own block, or the app's
+  // defaults when it has none. They are kept while TUN is off, as switching it on patches only `enable`
+  const tunEnabled = controledMihomoConfig.tun?.enable ?? false
+  const profileTun = isPlainObject(currentProfile.tun) ? currentProfile.tun : defaultTunConfig
+  currentProfile.tun = { ...profileTun, enable: tunEnabled }
+  delete configToMerge.tun
+  // Likewise DNS is the profile's own block, or the app's defaults when it has none. They keep
+  // mihomo's resolver on even while TUN is off, as switching TUN on patches only `tun.enable`
+  if (!isPlainObject(currentProfile.dns)) {
+    currentProfile.dns = structuredClone(defaultDnsConfig)
   }
-  if (!controlTun && currentProfile.tun) {
-    currentProfile.tun.enable = controledMihomoConfig.tun?.enable ?? false
-    if (!currentProfile.tun['route-exclude-address']?.length) {
-      currentProfile.tun['route-exclude-address'] =
-        controledMihomoConfig.tun?.['route-exclude-address']
-    }
-    delete configToMerge.tun
+  if (currentProfile['find-process-mode'] === undefined) {
+    currentProfile['find-process-mode'] = defaultFindProcessMode
   }
 
   const ruleFilePath = rulePath(current || 'default')
@@ -220,7 +300,6 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
 
   const profile = deepMerge(JSON.parse(JSON.stringify(currentProfile)), configToMerge)
 
-  const tunEnabled = profile.tun?.enable ?? false
   if (!tunEnabled && !proxyModeEnabled) {
     profile.port = 0
     profile['socks-port'] = 0
@@ -229,7 +308,7 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
     profile['mixed-port'] = 0
   }
 
-  await cleanProfile(profile, controlDns, controlSniff, controlTun)
+  await cleanProfile(profile)
 
   runtimeConfig = profile
   runtimeConfigStr = stringifyYaml(profile)
@@ -256,12 +335,7 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
   return { logLevel: logLevel.value }
 }
 
-async function cleanProfile(
-  profile: MihomoConfig,
-  controlDns: boolean,
-  controlSniff: boolean,
-  controlTun: boolean
-): Promise<void> {
+async function cleanProfile(profile: MihomoConfig): Promise<void> {
   if (!STDOUT_PARSEABLE_LOG_LEVELS.includes(profile['log-level'])) {
     profile['log-level'] = 'info'
   }
@@ -271,9 +345,6 @@ async function cleanProfile(
   cleanNumberConfigs(profile)
   cleanStringConfigs(profile)
   cleanAuthenticationConfig(profile)
-  cleanTunConfig(profile, controlTun)
-  cleanDnsConfig(profile, controlDns)
-  cleanSnifferConfig(profile, controlSniff)
   cleanProxyConfigs(profile)
 }
 
@@ -282,41 +353,15 @@ function cleanBooleanConfigs(profile: MihomoConfig): void {
     delete (profile as Partial<MihomoConfig>).ipv6
   }
 
-  const booleanConfigs = [
-    'unified-delay',
-    'tcp-concurrent',
-    'geodata-mode',
-    'geo-auto-update',
-    'disable-keep-alive'
-  ]
+  const booleanConfigs = ['geodata-mode', 'geo-auto-update']
 
   booleanConfigs.forEach((key) => {
     if (!profile[key]) delete (profile as Partial<MihomoConfig>)[key]
   })
-
-  if (!profile.profile) return
-
-  const { 'store-selected': hasStoreSelected, 'store-fake-ip': hasStoreFakeIp } = profile.profile
-
-  if (!hasStoreSelected && !hasStoreFakeIp) {
-    delete (profile as Partial<MihomoConfig>).profile
-  } else {
-    const profileConfig = profile.profile as MihomoProfileConfig
-    if (!hasStoreSelected) delete profileConfig['store-selected']
-    if (!hasStoreFakeIp) delete profileConfig['store-fake-ip']
-  }
 }
 
 function cleanNumberConfigs(profile: MihomoConfig): void {
-  ;[
-    'port',
-    'socks-port',
-    'redir-port',
-    'tproxy-port',
-    'mixed-port',
-    'keep-alive-idle',
-    'keep-alive-interval'
-  ].forEach((key) => {
+  ;['port', 'socks-port', 'redir-port', 'tproxy-port', 'mixed-port'].forEach((key) => {
     if (profile[key] === 0) delete (profile as Partial<MihomoConfig>)[key]
   })
 }
@@ -326,10 +371,7 @@ function cleanStringConfigs(profile: MihomoConfig): void {
 
   if (profile.mode === 'rule') delete partialProfile.mode
 
-  const emptyStringConfigs = ['interface-name', 'secret', 'global-client-fingerprint']
-  emptyStringConfigs.forEach((key) => {
-    if (profile[key] === '') delete partialProfile[key]
-  })
+  if (profile.secret === '') delete partialProfile.secret
 
   if (profile['external-controller'] === '') {
     delete partialProfile['external-controller']
@@ -375,81 +417,6 @@ function cleanAuthenticationConfig(profile: MihomoConfig): void {
     const partialProfile = profile as Partial<MihomoConfig>
     delete partialProfile.authentication
     delete partialProfile['skip-auth-prefixes']
-  }
-}
-
-function cleanTunConfig(profile: MihomoConfig, controlTun: boolean): void {
-  if (!controlTun) return
-  if (!profile.tun?.enable) {
-    delete (profile as Partial<MihomoConfig>).tun
-    return
-  }
-
-  const tunConfig = profile.tun as MihomoTunConfig
-
-  if (tunConfig['auto-route'] !== false) {
-    delete tunConfig['auto-route']
-  }
-  if (tunConfig['auto-detect-interface'] !== false) {
-    delete tunConfig['auto-detect-interface']
-  }
-
-  const tunBooleanConfigs = ['auto-redirect', 'strict-route', 'disable-icmp-forwarding']
-  tunBooleanConfigs.forEach((key) => {
-    if (!tunConfig[key]) delete tunConfig[key]
-  })
-
-  if (tunConfig.device === '') {
-    delete tunConfig.device
-  } else if (
-    process.platform === 'darwin' &&
-    tunConfig.device &&
-    !tunConfig.device.startsWith('utun')
-  ) {
-    delete tunConfig.device
-  }
-
-  if (tunConfig['dns-hijack']?.length === 0) delete tunConfig['dns-hijack']
-  if (tunConfig['route-exclude-address']?.length === 0) delete tunConfig['route-exclude-address']
-}
-
-function cleanDnsConfig(profile: MihomoConfig, controlDns: boolean): void {
-  if (!controlDns) return
-  if (!profile.dns?.enable) {
-    delete (profile as Partial<MihomoConfig>).dns
-    return
-  }
-
-  const dnsConfig = profile.dns as MihomoDNSConfig
-  const dnsArrayConfigs = [
-    'fake-ip-range',
-    'fake-ip-range6',
-    'fake-ip-filter',
-    'proxy-server-nameserver',
-    'direct-nameserver',
-    'nameserver'
-  ]
-
-  dnsArrayConfigs.forEach((key) => {
-    if (dnsConfig[key]?.length === 0) delete dnsConfig[key]
-  })
-
-  if (dnsConfig['respect-rules'] === false || dnsConfig['proxy-server-nameserver']?.length === 0) {
-    delete dnsConfig['respect-rules']
-  }
-
-  if (dnsConfig['nameserver-policy'] && Object.keys(dnsConfig['nameserver-policy']).length === 0) {
-    delete dnsConfig['nameserver-policy']
-  }
-
-  delete dnsConfig.fallback
-  delete dnsConfig['fallback-filter']
-}
-
-function cleanSnifferConfig(profile: MihomoConfig, controlSniff: boolean): void {
-  if (!controlSniff) return
-  if (!profile.sniffer?.enable) {
-    delete (profile as Partial<MihomoConfig>).sniffer
   }
 }
 

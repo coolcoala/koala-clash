@@ -11,14 +11,14 @@ import useSWR from 'swr'
 import SettingCard from '../base/base-setting-card'
 import SettingItem from '../base/base-setting-item'
 import { Button } from '@renderer/components/ui/button'
-import { Badge } from '@renderer/components/ui/badge'
+import { Separator } from '@renderer/components/ui/separator'
 import dayjs from 'dayjs'
 import { calcTraffic } from '@renderer/utils/calc'
 import { getHash } from '@renderer/utils/hash'
-import { FilePenLine, FileText, RefreshCcw } from 'lucide-react'
+import ProviderItem from './provider-item'
 
 const ProxyProvider: React.FC = () => {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const [showDetails, setShowDetails] = useState({
     show: false,
     path: '',
@@ -91,6 +91,21 @@ const ProxyProvider: React.FC = () => {
     return null
   }
 
+  // The traffic and expiry the provider's subscription reports, if it does
+  const describeSubscription = (provider: ControllerProxyProviderDetail): string | undefined => {
+    const info = provider.subscriptionInfo
+    if (!info) return undefined
+    const used = calcTraffic(info.Upload + info.Download)
+    return [
+      info.Total > 0
+        ? t('resources.trafficUsedOf', { used, total: calcTraffic(info.Total) })
+        : t('resources.trafficUsed', { used }),
+      info.Expire
+        ? t('resources.expiresOn', { date: dayjs.unix(info.Expire).format('L') })
+        : t('resources.noExpiry')
+    ].join(' · ')
+  }
+
   return (
     <SettingCard>
       {showDetails.show && (
@@ -116,75 +131,34 @@ const ProxyProvider: React.FC = () => {
           {t('resources.updateAll')}
         </Button>
       </SettingItem>
-      {providers.map((provider, index) => (
-        <Fragment key={provider.name}>
-          <SettingItem
-            title={provider.name}
-            actions={
-              <Badge className="ml-2">
-                {provider.proxies?.length || 0}
-              </Badge>
-            }
-            divider={!provider.subscriptionInfo && index !== providers.length - 1}
-          >
-            <div className="flex h-8 leading-8 text-foreground-500">
-              <div>{dayjs(provider.updatedAt).fromNow()}</div>
-              <Button
-                title={
-                  provider.vehicleType == 'File' ? t('resources.edit') : t('resources.view')
-                }
-                className="ml-2"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => {
-                  setShowDetails({
-                    show: false,
-                    privderType: 'proxy-providers',
-                    path: provider.name,
-                    type: provider.vehicleType,
-                    title: provider.name
-                  })
-                }}
-              >
-                {provider.vehicleType == 'File' ? (
-                  <FilePenLine className={`text-lg`} />
-                ) : (
-                  <FileText className={`text-lg`} />
-                )}
-              </Button>
-              <Button
-                title={t('common.update')}
-                className="ml-2"
-                size="icon-sm"
-                variant="ghost"
-                onClick={() => {
-                  onUpdate(provider.name, index)
-                }}
-              >
-                <RefreshCcw className={`text-lg ${updating[index] ? 'animate-spin' : ''}`} />
-              </Button>
-            </div>
-          </SettingItem>
-          {provider.subscriptionInfo && (
-            <SettingItem
-              divider={index !== providers.length - 1}
-              title={
-                <div className="text-foreground-500">
-                  {`${calcTraffic(
-                    provider.subscriptionInfo.Upload + provider.subscriptionInfo.Download
-                  )} / ${calcTraffic(provider.subscriptionInfo.Total)}`}
-                </div>
-              }
-            >
-              <div className="h-8 leading-8 text-foreground-500">
-                {provider.subscriptionInfo.Expire
-                  ? dayjs.unix(provider.subscriptionInfo.Expire).format('YYYY-MM-DD')
-                  : t('profile.longTermValid')}
-              </div>
-            </SettingItem>
-          )}
-        </Fragment>
-      ))}
+      {providers.map((provider, index) => {
+        const count = provider.proxies?.length || 0
+        return (
+          <Fragment key={provider.name}>
+            <ProviderItem
+              name={provider.name}
+              facts={[
+                t('resources.nodeCount', { count, formatted: count.toLocaleString(i18n.language) })
+              ]}
+              vehicleType={provider.vehicleType}
+              updatedAt={provider.updatedAt}
+              extra={describeSubscription(provider)}
+              updating={!!updating[index]}
+              onView={() => {
+                setShowDetails({
+                  show: false,
+                  privderType: 'proxy-providers',
+                  path: provider.name,
+                  type: provider.vehicleType,
+                  title: provider.name
+                })
+              }}
+              onUpdate={() => onUpdate(provider.name, index)}
+            />
+            {index !== providers.length - 1 && <Separator className="my-2" />}
+          </Fragment>
+        )
+      })}
     </SettingCard>
   )
 }

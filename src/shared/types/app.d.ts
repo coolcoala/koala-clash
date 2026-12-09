@@ -12,11 +12,6 @@ interface ISysProxyConfig {
   settingMode?: 'exec' | 'service'
 }
 
-interface IHost {
-  domain: string
-  value: string | string[]
-}
-
 // How node latency is shown: `ping` as a number, `indicator` as a coloured dot
 type PingDisplay = 'ping' | 'indicator'
 
@@ -25,11 +20,6 @@ interface AppConfig {
   corePermissionMode?: 'elevated' | 'service'
   elevationDeclined?: boolean
   serviceAuthKey?: string
-  disableLoopbackDetector: boolean
-  disableEmbedCA: boolean
-  disableSystemCA: boolean
-  disableNftables: boolean
-  safePaths: string[]
   proxyDisplayOrder: 'default' | 'delay' | 'name'
   proxyDisplayLayout: 'hidden' | 'single' | 'double'
   groupDisplayLayout: 'hidden' | 'single' | 'double'
@@ -49,7 +39,6 @@ interface AppConfig {
   disableTray?: boolean
   showFloatingWindow?: boolean
   connectionCardStatus?: CardStatus
-  dnsCardStatus?: CardStatus
   logCardStatus?: CardStatus
   pauseSSID?: string[]
   mihomoCoreCardStatus?: CardStatus
@@ -57,7 +46,6 @@ interface AppConfig {
   proxyCardStatus?: CardStatus
   resourceCardStatus?: CardStatus
   ruleCardStatus?: CardStatus
-  sniffCardStatus?: CardStatus
   sysproxyCardStatus?: CardStatus
   tunCardStatus?: CardStatus
   homeCardStatus?: CardStatus
@@ -85,16 +73,14 @@ interface AppConfig {
   delayTestUrl?: string
   delayTestTimeout?: number
   encryptedPassword?: number[]
-  controlDns?: boolean
-  controlSniff?: boolean
-  controlTun?: boolean
   // ports the user set in the app settings; the others follow the profile when it declares them
   customPorts?: MihomoPortKey[]
   // true when the user set the log level in the app settings; otherwise it follows the profile when it declares one
   customLogLevel?: boolean
+  // geo settings the user set in the app; the others follow the profile when it declares them
+  customGeo?: MihomoGeoKey[]
   useDockIcon?: boolean
   useCustomTrayMenu?: boolean
-  hosts: IHost[]
   showWindowShortcut?: string
   showFloatingWindowShortcut?: string
   triggerSysProxyShortcut?: string

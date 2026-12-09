@@ -28,15 +28,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import {
   copyEnv,
-  patchControledMihomoConfig,
   restartCore,
   startNetworkDetection,
-  stopNetworkDetection,
-  mihomoHotReloadConfig
+  stopNetworkDetection
 } from '@renderer/utils/ipc'
 import { platform } from '@renderer/utils/init'
-import { ChevronDownIcon, Copy, MessageCircleQuestionMark, Settings } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { ChevronDownIcon, Copy, MessageCircleQuestionMark } from 'lucide-react'
 import EditableList from '../base/base-list-editor'
 import { useTranslation } from 'react-i18next'
 
@@ -57,13 +54,10 @@ interface AdvancedSettingsProps {
 const AdvancedSettings: React.FC<AdvancedSettingsProps> = (props) => {
   const { showHiddenSettings } = props
   const { t } = useTranslation()
-  const navigate = useNavigate()
   const { appConfig, patchAppConfig } = useAppConfig()
   const {
     diffWorkDir = false,
     useHotReloadProfile = true,
-    controlDns = true,
-    controlSniff = true,
     pauseSSID,
     mihomoCpuPriority = 'PRIORITY_NORMAL',
     autoLightweight = false,
@@ -236,50 +230,6 @@ const AdvancedSettings: React.FC<AdvancedSettingsProps> = (props) => {
           </Select>
         </SettingItem>
       )}
-      <SettingItem
-        title={t('settings.advanced.takeOverDNS')}
-        actions={
-          <Button size="icon-sm" variant="ghost" onClick={() => navigate('/dns')}>
-            <Settings className="text-lg" />
-          </Button>
-        }
-        divider
-      >
-        <Switch
-          checked={controlDns}
-          onCheckedChange={async (value) => {
-            try {
-              await patchAppConfig({ controlDns: value })
-              await patchControledMihomoConfig({})
-              await mihomoHotReloadConfig()
-            } catch (e) {
-              toast.error(`${e}`)
-            }
-          }}
-        />
-      </SettingItem>
-      <SettingItem
-        title={t('settings.advanced.takeOverSniffer')}
-        actions={
-          <Button size="icon-sm" variant="ghost" onClick={() => navigate('/sniffer')}>
-            <Settings className="text-lg" />
-          </Button>
-        }
-        divider
-      >
-        <Switch
-          checked={controlSniff}
-          onCheckedChange={async (value) => {
-            try {
-              await patchAppConfig({ controlSniff: value })
-              await patchControledMihomoConfig({})
-              await mihomoHotReloadConfig()
-            } catch (e) {
-              toast.error(`${e}`)
-            }
-          }}
-        />
-      </SettingItem>
       <SettingItem
         title={t('profile.separateWorkDir')}
         actions={

@@ -125,6 +125,16 @@ export function profilePath(id: string): string {
   return path.join(profilesDir(), `${id}.yaml`)
 }
 
+// A subscription as it was last downloaded, before the user's edits
+export function profileBasePath(id: string): string {
+  return path.join(profilesDir(), `${id}.base.yaml`)
+}
+
+// The user's edits of a subscription, laid over each new version of it
+export function profilePatchPath(id: string): string {
+  return path.join(profilesDir(), `${id}.patch.json`)
+}
+
 export function mihomoWorkDir(): string {
   return path.join(dataDir(), 'work')
 }

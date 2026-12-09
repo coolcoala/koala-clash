@@ -43,6 +43,9 @@ import {
   getRuleStr,
   setRuleStr,
   setProfileStr,
+  resetProfileEdits,
+  getProfileBaseStr,
+  isProfileEdited,
   updateProfileItem,
   setProfileConfig,
   convertMrsRuleset
@@ -89,7 +92,8 @@ import {
   getRawProfileStr,
   getCurrentProfileStr,
   getEffectivePorts,
-  getEffectiveLogLevel
+  getEffectiveLogLevel,
+  getEffectiveGeo
 } from '../core/factory'
 import { getInterfaces } from '../sys/interface'
 import { closeTrayIcon, copyEnv, setDockVisible, showTrayIcon, updateTrayIcon } from '../resolve/tray'
@@ -208,6 +212,9 @@ export function registerIpcMainHandlers(): void {
     ipcErrorWrapper(convertMrsRuleset)(path, behavior)
   )
   ipcMain.handle('setProfileStr', (_e, id, str) => ipcErrorWrapper(setProfileStr)(id, str))
+  ipcMain.handle('resetProfileEdits', (_e, id) => ipcErrorWrapper(resetProfileEdits)(id))
+  ipcMain.handle('getProfileBaseStr', (_e, id) => ipcErrorWrapper(getProfileBaseStr)(id))
+  ipcMain.handle('isProfileEdited', (_e, id) => ipcErrorWrapper(isProfileEdited)(id))
   ipcMain.handle('updateProfileItem', (_e, item) => ipcErrorWrapper(updateProfileItem)(item))
   ipcMain.handle('changeCurrentProfile', (_e, id) => ipcErrorWrapper(changeCurrentProfile)(id))
   ipcMain.handle('addProfileItem', (_e, item) => ipcErrorWrapper(addProfileItem)(item))
@@ -248,6 +255,7 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('getRuntimeConfig', ipcErrorWrapper(getRuntimeConfig))
   ipcMain.handle('getEffectivePorts', ipcErrorWrapper(getEffectivePorts))
   ipcMain.handle('getEffectiveLogLevel', ipcErrorWrapper(getEffectiveLogLevel))
+  ipcMain.handle('getEffectiveGeo', ipcErrorWrapper(getEffectiveGeo))
   ipcMain.handle('downloadAndInstallUpdate', (_e, version) =>
     ipcErrorWrapper(downloadAndInstallUpdate)(version)
   )

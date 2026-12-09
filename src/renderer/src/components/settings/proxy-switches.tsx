@@ -11,6 +11,7 @@ import { triggerSysProxy, updateTrayIcon, mihomoHotReloadConfig } from '@rendere
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Settings } from 'lucide-react'
+import { platform } from '@renderer/utils/init'
 
 const ProxySwitches: React.FC = () => {
   const { t } = useTranslation()
@@ -46,24 +47,19 @@ const ProxySwitches: React.FC = () => {
       <SettingItem
         title={t('sider.virtualInterface')}
         actions={
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            onClick={() => navigate('/tun')}
-          >
-            <Settings className="text-lg" />
-          </Button>
+          // On Linux the app has no TUN settings of its own
+          platform !== 'linux' && (
+            <Button size="icon-sm" variant="ghost" onClick={() => navigate('/tun')}>
+              <Settings className="text-lg" />
+            </Button>
+          )
         }
         divider
       >
         <Switch
           checked={tun?.enable}
           onCheckedChange={async (enable: boolean) => {
-            if (enable) {
-              await patchControledMihomoConfig({ tun: { enable }, dns: { enable: true } })
-            } else {
-              await patchControledMihomoConfig({ tun: { enable } })
-            }
+            await patchControledMihomoConfig({ tun: { enable } })
             window.electron.ipcRenderer.send('updateFloatingWindow')
             window.electron.ipcRenderer.send('updateTrayMenu')
             await updateTrayIcon()

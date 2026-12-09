@@ -10,7 +10,7 @@ import {
   mihomoWorkConfigPath,
   mihomoWorkDir
 } from '../utils/dirs'
-import { generateProfile } from './factory'
+import { generateProfile, getRuntimeConfig } from './factory'
 import {
   getAppConfig,
   getControledMihomoConfig,
@@ -40,6 +40,7 @@ import { setSysDns } from '../service/api'
 import { t } from '../utils/i18n'
 import { RotatingLog } from '../utils/logs'
 import { CoreError, reportCoreError, setCoreStatus } from './status'
+import { defaultTunConfig } from '../utils/template'
 
 const ctlParam = process.platform === 'win32' ? '-ext-ctl-pipe' : '-ext-ctl-unix'
 
@@ -160,12 +161,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     core = 'mihomo',
     autoSetDNSMode = 'exec',
     diffWorkDir = false,
-    mihomoCpuPriority = 'PRIORITY_NORMAL',
-    disableLoopbackDetector = false,
-    disableEmbedCA = false,
-    disableSystemCA = false,
-    disableNftables = false,
-    safePaths = []
+    mihomoCpuPriority = 'PRIORITY_NORMAL'
   } = await getAppConfig()
   const { current } = await getProfileConfig()
   const { tun } = await getControledMihomoConfig()
@@ -202,11 +198,6 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     await rm(readyFile, { force: true })
   }
   const env = {
-    DISABLE_LOOPBACK_DETECTOR: String(disableLoopbackDetector),
-    DISABLE_EMBED_CA: String(disableEmbedCA),
-    DISABLE_SYSTEM_CA: String(disableSystemCA),
-    DISABLE_NFTABLES: String(disableNftables),
-    SAFE_PATHS: safePaths.join(path.delimiter),
     PATH: process.env.PATH
   }
   child = spawn(
@@ -523,25 +514,21 @@ export async function quitWithoutCore(): Promise<void> {
 }
 
 async function checkProfile(): Promise<void> {
-  const { core = 'mihomo', diffWorkDir = false, safePaths = [] } = await getAppConfig()
+  const { diffWorkDir = false } = await getAppConfig()
   const { current } = await getProfileConfig()
+  await testConfigFile(diffWorkDir ? mihomoWorkConfigPath(current) : mihomoWorkConfigPath('work'))
+}
+
+// Throws a 'config-invalid' CoreError with mihomo's reasons when it rejects the config
+export async function testConfigFile(configPath: string): Promise<void> {
+  const { core = 'mihomo' } = await getAppConfig()
   const corePath = mihomoCorePath(core)
   const execFilePromise = promisify(execFile)
   const env = {
-    SAFE_PATHS: safePaths.join(path.delimiter)
+    PATH: process.env.PATH
   }
   try {
-    await execFilePromise(
-      corePath,
-      [
-        '-t',
-        '-f',
-        diffWorkDir ? mihomoWorkConfigPath(current) : mihomoWorkConfigPath('work'),
-        '-d',
-        mihomoTestDir()
-      ],
-      { env }
-    )
+    await execFilePromise(corePath, ['-t', '-f', configPath, '-d', mihomoTestDir()], { env })
   } catch (error) {
     // The promisified execFile attaches stdout even when the binary never ran
     if (isSpawnFailure(error)) {
@@ -741,8 +728,7 @@ export async function startNetworkDetection(): Promise<void> {
     proxyMode = false
   } = await getAppConfig()
   const writeSysProxy = proxyMode && sysProxy.enable
-  const { tun: { device = process.platform === 'darwin' ? undefined : 'mihomo' } = {} } =
-    await getControledMihomoConfig()
+  const device = (await getRuntimeConfig())?.tun?.device ?? defaultTunConfig.device
   if (networkDetectionTimer) {
     clearInterval(networkDetectionTimer)
   }

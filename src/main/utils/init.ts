@@ -31,12 +31,13 @@ import {
   getAppConfig,
   getControledMihomoConfig,
   patchAppConfig,
-  patchControledMihomoConfig
+  patchControledMihomoConfig,
+  removeLegacyControledMihomoKeys
 } from '../config'
 import { app } from 'electron'
 import { startSSIDCheck } from '../sys/ssid'
 import { startNetworkDetection } from '../core/manager'
-import { PORT_KEYS } from '../core/factory'
+import { GEO_KEYS, PORT_KEYS, geoSetting } from '../core/factory'
 import { initKeyManager } from '../service/manager'
 import { migrateFromOldApp } from './migration'
 import { cleanupLogs } from './logs'
@@ -113,6 +114,7 @@ async function cleanup(): Promise<void> {
 }
 
 async function migration(): Promise<void> {
+  await removeLegacyControledMihomoKeys()
   const appConfig = await getAppConfig()
   const mihomoConfig = await getControledMihomoConfig()
 
@@ -157,6 +159,30 @@ async function migration(): Promise<void> {
     appConfigPatch.customPorts = PORT_KEYS.filter(
       (key) => key in mihomoConfig && mihomoConfig[key] !== defaultControledMihomoConfig[key]
     )
+  }
+
+  // Settings of removed features
+  const legacyAppKeys = [
+    'controlDns',
+    'controlSniff',
+    'controlTun',
+    'hosts',
+    'disableLoopbackDetector',
+    'disableEmbedCA',
+    'disableSystemCA',
+    'disableNftables',
+    'safePaths'
+  ]
+  for (const key of legacyAppKeys) {
+    if (key in appConfig) (appConfigPatch as Record<string, unknown>)[key] = undefined
+  }
+
+  // Before customGeo existed, a geo setting that differs from the default was set by the user
+  if (appConfig.customGeo === undefined) {
+    appConfigPatch.customGeo = GEO_KEYS.filter((key) => {
+      const value = geoSetting(mihomoConfig, key)
+      return value !== undefined && value !== geoSetting(defaultControledMihomoConfig, key)
+    })
   }
 
   // Migrate: the old sysProxy.enable toggle now maps to the new proxyMode toggle.

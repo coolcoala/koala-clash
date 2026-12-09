@@ -16,7 +16,9 @@ import EditRulesModal from './edit-rules-modal'
 import EditInfoModal from './edit-info-modal'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { openFile } from '@renderer/utils/ipc'
+import { isProfileEdited, openFile } from '@renderer/utils/ipc'
+import useSWR from 'swr'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -79,6 +81,11 @@ const ProfileItem: React.FC<Props> = (props) => {
   const [openInfoEditor, setOpenInfoEditor] = useState(false)
   const [openFileEditor, setOpenFileEditor] = useState(false)
   const [openRulesEditor, setOpenRulesEditor] = useState(false)
+  // A new version of the subscription may drop edits, so it is checked again after each update
+  const { data: edited, mutate: mutateEdited } = useSWR(
+    info.type === 'remote' ? ['isProfileEdited', info.id, info.updated] : null,
+    () => isProfileEdited(info.id)
+  )
   const {
     attributes,
     listeners,
@@ -248,7 +255,15 @@ const ProfileItem: React.FC<Props> = (props) => {
         zIndex: isDragging ? 'calc(infinity)' : undefined
       }}
     >
-      {openFileEditor && <EditFileModal id={info.id} onClose={() => setOpenFileEditor(false)} />}
+      {openFileEditor && (
+        <EditFileModal
+          id={info.id}
+          onClose={() => {
+            setOpenFileEditor(false)
+            mutateEdited()
+          }}
+        />
+      )}
       {openRulesEditor && <EditRulesModal id={info.id} onClose={() => setOpenRulesEditor(false)} />}
       {openInfoEditor && (
         <EditInfoModal
@@ -317,9 +332,19 @@ const ProfileItem: React.FC<Props> = (props) => {
                 }}
               />
             )}
-            <h3 title={info.name} className="text-sm font-semibold truncate flex-1 leading-tight">
-              {info.name}
-            </h3>
+            <div className="flex items-center gap-1 flex-1 min-w-0">
+              <h3 title={info.name} className="text-sm font-semibold truncate leading-tight">
+                {info.name}
+              </h3>
+              {edited && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Pencil className="size-3 shrink-0 text-muted-foreground" />
+                  </TooltipTrigger>
+                  <TooltipContent>{t('profile.editedLocally')}</TooltipContent>
+                </Tooltip>
+              )}
+            </div>
             <div
               className="shrink-0 -mr-1 flex items-center"
               onClick={(e) => e.stopPropagation()}
