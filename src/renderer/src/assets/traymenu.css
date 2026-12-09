@@ -119,7 +119,8 @@
   }
 }
 
-/* The window is transparent, only the rounded panel inside it is painted */
+/* The window is transparent, only the rounded panel inside it is painted (opaque on Windows 11,
+   which rounds it itself) */
 html,
 body {
   background: none !important;

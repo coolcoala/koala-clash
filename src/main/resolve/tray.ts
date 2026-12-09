@@ -27,9 +27,11 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  nativeTheme,
   screen,
   Tray
 } from 'electron'
+import { release } from 'os'
 import { triggerSysProxy } from '../sys/sysproxy'
 import { quitWithoutCore } from '../core/manager'
 import { mihomoHotReloadConfig } from '../core/mihomoApi'
@@ -74,6 +76,37 @@ function hideCustomTray(): void {
   }
 }
 
+// Windows 11 rounds the corners of a frameless window itself and draws its border and shadow,
+// so the menu there is an ordinary window; elsewhere the page draws the rounded panel on a
+// transparent one
+const systemRoundedCorners =
+  process.platform === 'win32' && Number(release().split('.')[2] ?? 0) >= 22000
+
+// The panel colour, --app-bg in traymenu.css: the opaque window shows it until the page is drawn
+function customTrayBackgroundColor(): string {
+  return nativeTheme.shouldUseDarkColors ? '#080f16' : '#c5d4f1'
+}
+
+// Windows shows a transparent window again with the frame it had when it was hidden, takes
+// that away and only then draws the page, so the menu blinked on every opening
+// (electron/electron#10069). On Windows 10 it opens fully transparent instead, until the page
+// reports a new frame or the timer runs out.
+const CUSTOM_TRAY_REVEAL_FALLBACK_MS = 250
+let customTrayRevealTimer: NodeJS.Timeout | null = null
+
+function hideCustomTrayUntilRepainted(win: BrowserWindow): void {
+  win.setOpacity(0)
+  if (customTrayRevealTimer) clearTimeout(customTrayRevealTimer)
+  customTrayRevealTimer = setTimeout(revealCustomTray, CUSTOM_TRAY_REVEAL_FALLBACK_MS)
+}
+
+function revealCustomTray(): void {
+  if (!customTrayRevealTimer) return
+  clearTimeout(customTrayRevealTimer)
+  customTrayRevealTimer = null
+  if (customTrayWindow && !customTrayWindow.isDestroyed()) customTrayWindow.setOpacity(1)
+}
+
 // When the tray menu last lost focus, see the toggle check in showCustomTray
 let customTrayBlurredAt = 0
 // A tray icon click this soon after the menu hid on blur is the click that hid it
@@ -97,22 +130,25 @@ async function showCustomTray(): Promise<void> {
     return
   }
 
+  let created = false
   if (!customTrayWindow || customTrayWindow.isDestroyed()) {
+    created = true
     customTrayWindow = new BrowserWindow({
       width: 380,
       height: 520,
       show: false,
       frame: false,
-      transparent: true,
+      transparent: !systemRoundedCorners,
+      ...(systemRoundedCorners ? { backgroundColor: customTrayBackgroundColor() } : {}),
       resizable: false,
       movable: false,
       alwaysOnTop: true,
       skipTaskbar: true,
       fullscreenable: false,
       focusable: true,
-      // The page draws its own rounded, bordered panel; the system mask of a frameless window
-      // has a larger radius on recent macOS and cut the border off at the corners
-      roundedCorners: false,
+      // Outside Windows 11 the page draws its own rounded, bordered panel; the system mask of a
+      // frameless window has a larger radius on recent macOS and cut the border off at the corners
+      roundedCorners: systemRoundedCorners,
       hasShadow: true,
       webPreferences: {
         preload: join(__dirname, '../preload/index.js'),
@@ -131,15 +167,35 @@ async function showCustomTray(): Promise<void> {
     customTrayWindow.on('ready-to-show', () => {
       applyTheme(customTheme)
     })
+    // Same as the main window: a window shown again may come back with nothing drawn in it
+    customTrayWindow.on('show', () => {
+      if (!customTrayWindow || customTrayWindow.isDestroyed()) return
+      try {
+        customTrayWindow.webContents.invalidate()
+      } catch {
+        // ignore
+      }
+    })
 
+    // Tells the page to leave the corners and the border to the system
+    const search = systemRoundedCorners ? '?systemCorners' : ''
     if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-      await customTrayWindow.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/traymenu.html`)
+      await customTrayWindow.loadURL(
+        `${process.env['ELECTRON_RENDERER_URL']}/traymenu.html${search}`
+      )
     } else {
-      await customTrayWindow.loadFile(join(__dirname, '../renderer/traymenu.html'))
+      await customTrayWindow.loadFile(join(__dirname, '../renderer/traymenu.html'), { search })
     }
   }
 
   positionCustomTrayWindow(customTrayWindow)
+  if (systemRoundedCorners) {
+    // The theme may have changed since the window was made
+    customTrayWindow.setBackgroundColor(customTrayBackgroundColor())
+  } else if (process.platform === 'win32' && !created) {
+    // A window that was never shown has no old frame to flash
+    hideCustomTrayUntilRepainted(customTrayWindow)
+  }
   customTrayWindow.show()
   customTrayWindow.focus()
 }
@@ -452,6 +508,10 @@ async function updateTrayMenu(): Promise<void> {
 
 ipcMain.on('customTray:close', () => {
   hideCustomTray()
+})
+
+ipcMain.on('customTray:painted', () => {
+  revealCustomTray()
 })
 
 export async function copyEnv(type: 'bash' | 'cmd' | 'powershell' | 'nushell'): Promise<void> {

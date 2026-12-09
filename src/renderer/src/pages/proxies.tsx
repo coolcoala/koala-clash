@@ -5,18 +5,16 @@ import { Card, CardContent } from '@renderer/components/ui/card'
 import { Spinner } from '@renderer/components/ui/spinner'
 import BasePage from '@renderer/components/base/base-page'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
-import {
-  getImageDataURL,
-  mihomoChangeProxy,
-  mihomoCloseAllConnections,
-  mihomoProxyDelay
-} from '@renderer/utils/ipc'
+import { mihomoChangeProxy, mihomoCloseAllConnections, mihomoProxyDelay } from '@renderer/utils/ipc'
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { useLocation } from 'react-router-dom'
 import { GroupedVirtuoso, GroupedVirtuosoHandle } from 'react-virtuoso'
 import ProxyItem from '@renderer/components/proxies/proxy-item'
 import ProxySettingModal from '@renderer/components/proxies/proxy-setting-modal'
 import { useGroups } from '@renderer/hooks/use-groups'
+import { groupIconSrc, useGroupIconCache } from '@renderer/hooks/use-group-icons'
+import { useDelayResults } from '@renderer/hooks/use-delay-results'
+import { getProviderName, testProxiesDelay } from '@renderer/utils/delay-test'
 import CollapseInput from '@renderer/components/base/collapse-input'
 import { includesIgnoreCase } from '@renderer/utils/includes'
 import { cn } from '@renderer/lib/utils'
@@ -35,29 +33,6 @@ import {
   SlidersHorizontal,
   Zap
 } from 'lucide-react'
-
-function getProviderName(proxy: ControllerProxiesDetail | ControllerGroupDetail): string | undefined {
-  return 'provider-name' in proxy ? proxy['provider-name'] : undefined
-}
-
-// Adds fresh delay results to the cached groups the way the core records them. Unchanged groups
-// and proxies keep their objects, so only what was tested re-renders.
-function withDelays(
-  groups: ControllerMixedGroup[],
-  delays: Map<string, number>,
-  time: string
-): ControllerMixedGroup[] {
-  return groups.map((group) => {
-    let changed = false
-    const all = group.all.map((proxy) => {
-      const delay = delays.get(proxy.name)
-      if (delay === undefined) return proxy
-      changed = true
-      return { ...proxy, history: [...proxy.history, { time, delay }] }
-    })
-    return changed ? { ...group, all } : group
-  })
-}
 
 const Proxies: React.FC = () => {
   const { t } = useTranslation()
@@ -82,7 +57,7 @@ const Proxies: React.FC = () => {
   const [isOpen, setIsOpen] = useState<boolean[]>([])
   const [delaying, setDelaying] = useState<boolean[]>([])
   const [searchValue, setSearchValue] = useState<string[]>([])
-  const [iconLoadTick, setIconLoadTick] = useState(0)
+  const iconLoadTick = useGroupIconCache(groups)
   const delayingProxiesRef = useRef<Set<string>>(new Set())
   const completedProxiesRef = useRef<Set<string>>(new Set())
   const [delayingTick, setDelayingTick] = useState(0)
@@ -129,14 +104,6 @@ const Proxies: React.FC = () => {
   }, [expandProxyGroups])
 
   useEffect(() => {
-    groups.forEach((group) => {
-      if (group.icon && group.icon.startsWith('http') && !localStorage.getItem(group.icon)) {
-        getImageDataURL(group.icon).then((dataURL) => {
-          localStorage.setItem(group.icon, dataURL)
-          setIconLoadTick((c) => c + 1)
-        })
-      }
-    })
     if (completedProxiesRef.current.size > 0) {
       const completed = completedProxiesRef.current
       completedProxiesRef.current = new Set()
@@ -205,35 +172,7 @@ const Proxies: React.FC = () => {
     []
   )
 
-  // Results of a group test go into the cached groups at most twice a second. Fetching every
-  // group from the core after each result kept a large test busy with refetches and re-renders.
-  const pendingDelaysRef = useRef(new Map<string, number>())
-  const delayFlushRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const flushDelays = useCallback(() => {
-    if (delayFlushRef.current) {
-      clearTimeout(delayFlushRef.current)
-      delayFlushRef.current = null
-    }
-    const delays = pendingDelaysRef.current
-    if (delays.size === 0) return
-    pendingDelaysRef.current = new Map()
-    const time = new Date().toISOString()
-    mutate((current) => current && withDelays(current, delays, time), { revalidate: false })
-  }, [mutate])
-  const recordDelay = useCallback(
-    (name: string, delay: number) => {
-      pendingDelaysRef.current.set(name, delay)
-      if (!delayFlushRef.current) {
-        delayFlushRef.current = setTimeout(flushDelays, 500)
-      }
-    },
-    [flushDelays]
-  )
-  useEffect(() => {
-    return () => {
-      if (delayFlushRef.current) clearTimeout(delayFlushRef.current)
-    }
-  }, [])
+  const { recordDelay, flushDelays } = useDelayResults(mutate)
 
   const onGroupDelay = useCallback(
     async (index: number): Promise<void> => {
@@ -251,34 +190,15 @@ const Proxies: React.FC = () => {
       })
       allProxies[index].forEach((p) => delayingProxiesRef.current.add(p.name))
       setDelayingTick((c) => c + 1)
-      const result: Promise<void>[] = []
-      const runningList: Promise<void>[] = []
-      for (const proxy of allProxies[index]) {
-        const promise = Promise.resolve().then(async () => {
-          try {
-            const { delay } = await mihomoProxyDelay(
-              proxy.name,
-              groups[index].testUrl,
-              getProviderName(proxy)
-            )
-            if (typeof delay === 'number') recordDelay(proxy.name, delay)
-          } catch {
-            // The core records a failed test as 0, which shows as a timeout
-            recordDelay(proxy.name, 0)
-          } finally {
-            completedProxiesRef.current.add(proxy.name)
-          }
-        })
-        result.push(promise)
-        const running = promise.then(() => {
-          runningList.splice(runningList.indexOf(running), 1)
-        })
-        runningList.push(running)
-        if (runningList.length >= (delayTestConcurrency || 50)) {
-          await Promise.race(runningList)
+      await testProxiesDelay(
+        allProxies[index],
+        groups[index].testUrl,
+        delayTestConcurrency || 50,
+        (name, delay) => {
+          if (delay !== undefined) recordDelay(name, delay)
+          completedProxiesRef.current.add(name)
         }
-      }
-      await Promise.all(result)
+      )
       flushDelays()
       // One fetch at the end picks up what only the core knows, such as a url-test group's choice
       mutate()
@@ -408,13 +328,7 @@ const Proxies: React.FC = () => {
                 <div className="flex items-center gap-3 min-w-0 flex-1">
                   {group.icon ? (
                     <Avatar className="bg-transparent rounded-md shrink-0 size-9">
-                      <AvatarImage
-                        src={
-                          group.icon.startsWith('<svg')
-                            ? `data:image/svg+xml;utf8,${group.icon}`
-                            : localStorage.getItem(group.icon) || group.icon
-                        }
-                      />
+                      <AvatarImage src={groupIconSrc(group.icon)} />
                     </Avatar>
                   ) : (
                     <div className={cn('flex items-center justify-center shrink-0 size-9 rounded-md', typeColorClass)}>

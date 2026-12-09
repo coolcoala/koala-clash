@@ -10,6 +10,15 @@ import { AppConfigProvider } from './hooks/use-app-config'
 import { ControledMihomoConfigProvider } from './hooks/use-controled-mihomo-config'
 import { GroupsProvider } from './hooks/use-groups'
 
+// On Windows 10 the menu opens fully transparent, so the frame it had when hidden cannot flash; the
+// main process makes it opaque once a frame drawn after the window was shown again is on screen
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => window.electron.ipcRenderer.send('customTray:painted'))
+  )
+})
+
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
     <NextThemesProvider attribute="class" enableSystem defaultTheme="dark">

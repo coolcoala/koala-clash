@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { useTranslation } from 'react-i18next'
 import { useTheme } from 'next-themes'
@@ -15,6 +15,9 @@ import {
   Zap
 } from 'lucide-react'
 import { useGroups } from './hooks/use-groups'
+import { groupIconSrc, useGroupIconCache } from './hooks/use-group-icons'
+import { useDelayResults } from './hooks/use-delay-results'
+import { getProviderName, testProxiesDelay } from './utils/delay-test'
 import { useAppConfig } from './hooks/use-app-config'
 import { useControledMihomoConfig } from './hooks/use-controled-mihomo-config'
 import { calcTraffic } from './utils/calc'
@@ -24,7 +27,6 @@ import {
   getProfileConfig,
   mihomoChangeProxy,
   mihomoCloseAllConnections,
-  mihomoGroupDelay,
   mihomoProxyDelay,
   notDialogQuit,
   onIpc,
@@ -34,6 +36,7 @@ import {
 import { delayColorClass, resolvePingDisplay } from './utils/ping-display'
 import { isConnectionOn, isConnectionSwitchBlocked, setConnectionEnabled } from './utils/connection'
 import { cn } from '@renderer/lib/utils'
+import { Avatar, AvatarFallback, AvatarImage } from '@renderer/components/ui/avatar'
 import { Button } from '@renderer/components/ui/button'
 import { Spinner } from '@renderer/components/ui/spinner'
 import {
@@ -58,8 +61,12 @@ interface TrafficData {
 type ProxyEntry = ControllerProxiesDetail | ControllerGroupDetail
 
 function withoutItem(set: ReadonlySet<string>, item: string): ReadonlySet<string> {
+  return withoutItems(set, [item])
+}
+
+function withoutItems(set: ReadonlySet<string>, items: string[]): ReadonlySet<string> {
   const next = new Set(set)
-  next.delete(item)
+  items.forEach((item) => next.delete(item))
   return next
 }
 
@@ -70,14 +77,18 @@ function lastDelay(proxy?: ProxyEntry): number | undefined {
 
 const closeMenu = (): void => window.electron.ipcRenderer.send('customTray:close')
 
+// Windows 11 rounds the window and draws its border itself, see showCustomTray
+const systemCorners = new URLSearchParams(window.location.search).has('systemCorners')
+
 const TrayMenuApp: React.FC = () => {
   const { t } = useTranslation()
   const { resolvedTheme } = useTheme()
   const { groups = [], mutate: mutateGroups } = useGroups()
+  useGroupIconCache(groups)
   const { appConfig, patchAppConfig } = useAppConfig()
   const { controledMihomoConfig, patchControledMihomoConfig, mutateControledMihomoConfig } =
     useControledMihomoConfig()
-  const { autoCloseConnection = true } = appConfig || {}
+  const { autoCloseConnection = true, delayTestConcurrency = 50 } = appConfig || {}
   const { mode } = controledMihomoConfig || {}
 
   // This window has neither the profile provider nor the core lifecycle store of the main one;
@@ -99,6 +110,12 @@ const TrayMenuApp: React.FC = () => {
   const [pendingProfile, setPendingProfile] = useState<string | null>(null)
   const [testingGroups, setTestingGroups] = useState<ReadonlySet<string>>(new Set())
   const [testingProxies, setTestingProxies] = useState<ReadonlySet<string>>(new Set())
+  // A node's spinner goes away in the same render as its new number comes in
+  const settleTested = useCallback(
+    (names: string[]) => setTestingProxies((prev) => withoutItems(prev, names)),
+    []
+  )
+  const { recordDelay, flushDelays } = useDelayResults(mutateGroups, settleTested)
   const [traffic, setTraffic] = useState<TrafficData>({ up: 0, down: 0 })
 
   useEffect(() => onIpc<[TrafficData]>('mihomoTraffic', setTraffic), [])
@@ -221,24 +238,35 @@ const TrayMenuApp: React.FC = () => {
     }
   }
 
+  // Like the proxies page: every node of the group is tested on its own and its spinner gives way
+  // to its number as soon as that is in, while the group's button spins until the last one
   const onGroupDelay = async (group: ControllerMixedGroup): Promise<void> => {
+    const names = group.all.map((proxy) => proxy.name)
     setTestingGroups((prev) => new Set(prev).add(group.name))
+    setTestingProxies((prev) => new Set([...prev, ...names]))
     try {
-      await mihomoGroupDelay(group.name, group.testUrl)
-    } catch {
-      // ignore
+      await testProxiesDelay(
+        group.all,
+        group.testUrl,
+        delayTestConcurrency || 50,
+        (name, delay) => {
+          if (delay === undefined) settleTested([name])
+          else recordDelay(name, delay)
+        }
+      )
     } finally {
-      // The spinners go away only once the new numbers are in, not a moment before
+      flushDelays()
+      // One fetch at the end picks up what only the core knows, such as a url-test group's choice
       await mutateGroups()
       setTestingGroups((prev) => withoutItem(prev, group.name))
+      settleTested(names)
     }
   }
 
   const onProxyDelay = async (group: ControllerMixedGroup, proxy: ProxyEntry): Promise<void> => {
     setTestingProxies((prev) => new Set(prev).add(proxy.name))
     try {
-      const provider = 'provider-name' in proxy ? proxy['provider-name'] : undefined
-      await mihomoProxyDelay(proxy.name, group.testUrl, provider)
+      await mihomoProxyDelay(proxy.name, group.testUrl, getProviderName(proxy))
     } catch {
       // ignore
     } finally {
@@ -294,7 +322,10 @@ const TrayMenuApp: React.FC = () => {
     <div
       ref={panelRef}
       tabIndex={-1}
-      className="relative isolate flex h-screen w-screen flex-col overflow-hidden rounded-xl border border-stroke bg-app-bg text-foreground outline-none"
+      className={cn(
+        'relative isolate flex h-screen w-screen flex-col overflow-hidden bg-app-bg text-foreground outline-none',
+        !systemCorners && 'rounded-xl border border-stroke'
+      )}
     >
       <img
         src={resolvedTheme === 'light' ? mapLight : mapDark}
@@ -302,7 +333,7 @@ const TrayMenuApp: React.FC = () => {
         className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover opacity-65 blur-3xl"
       />
 
-      <div className="flex flex-col gap-2 p-2">
+      <div className="p-2">
         <div className="flex items-center gap-3 rounded-xl border border-stroke bg-card/50 p-2.5 backdrop-blur-xl">
           <button
             type="button"
@@ -323,85 +354,106 @@ const TrayMenuApp: React.FC = () => {
               <img src={connected ? Pause : Power} alt="" className="size-5" />
             )}
           </button>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
             <span className="truncate text-sm leading-none font-semibold uppercase">{status}</span>
-            <div className="flex items-center gap-3 text-xs leading-none tabular-nums text-muted-foreground">
+            <div className="flex items-center gap-2.5 text-xs leading-none tabular-nums text-muted-foreground">
               <span className="flex items-center gap-1">
                 <ArrowUp className="size-3 text-gradient-end-power-on" aria-hidden />
                 {calcTraffic(traffic.up)}/s
               </span>
+              <span aria-hidden className="h-3 w-px bg-muted-foreground/40" />
               <span className="flex items-center gap-1">
                 <ArrowDown className="size-3 text-gradient-end-power-on" aria-hidden />
                 {calcTraffic(traffic.down)}/s
               </span>
             </div>
           </div>
-        </div>
-
-        {globalModeAllowed && mode && mode !== 'direct' && profiles.length > 0 && (
-          <div
-            role="radiogroup"
-            className="flex items-center gap-1 rounded-lg border border-stroke bg-card/50 p-0.75 backdrop-blur-xl"
-          >
-            {modes.map(({ value, icon: Icon, label }) => (
-              <button
-                key={value}
-                type="button"
-                role="radio"
-                aria-checked={mode === value}
-                onClick={() => onChangeMode(value)}
+          {/* The mode is a setting, not the state: a neutral thumb, so the only green up here is
+              the connection. Icons only, as in the collapsed sidebar of the main window */}
+          {globalModeAllowed && mode && mode !== 'direct' && profiles.length > 0 && (
+            <div
+              role="radiogroup"
+              className="relative grid shrink-0 grid-cols-2 rounded-lg border border-stroke bg-foreground/5 p-0.5"
+            >
+              <span
+                aria-hidden
                 className={cn(
-                  'flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md px-2 text-xs font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
-                  mode === value
-                    ? 'border border-stroke-power-on/50 bg-gradient-to-br from-gradient-start-power-on/15 to-gradient-end-power-on/15 text-foreground shadow-sm'
-                    : 'border border-transparent text-muted-foreground hover:text-foreground'
+                  'absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md border border-stroke bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none',
+                  mode === 'global' && 'translate-x-full'
                 )}
-              >
-                <Icon className="size-3.5 shrink-0" aria-hidden />
-                <span>{label}</span>
-              </button>
-            ))}
-          </div>
-        )}
+              />
+              {modes.map(({ value, icon: Icon, label }) => (
+                <button
+                  key={value}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === value}
+                  aria-label={label}
+                  title={label}
+                  onClick={() => onChangeMode(value)}
+                  className={cn(
+                    'relative flex h-7 w-9 cursor-pointer items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    mode === value
+                      ? 'text-foreground'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  <Icon className="size-4" aria-hidden />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div className="min-h-0 flex-1 overflow-y-auto px-2">
         {groups.length === 0 ? (
           <div className="flex h-full items-center justify-center px-6 text-center text-sm text-muted-foreground">
             {emptyText}
           </div>
         ) : (
+          // One card for every group, the groups parted by hairlines
           <AccordionPrimitive.Root
             type="multiple"
             defaultValue={[groups[0].name]}
-            className="flex flex-col gap-2"
+            className="divide-y divide-stroke/60 overflow-hidden rounded-xl border border-stroke bg-card/50 backdrop-blur-xl"
           >
             {groups.map((group) => {
               const testing = testingGroups.has(group.name)
               const typeColor =
                 groupTypeColor[group.type] || 'border-muted bg-muted text-muted-foreground'
+              const typeIcon = groupTypeIcon[group.type] || <Zap />
               const currentDelay = lastDelay(group.all.find((p) => p.name === group.now))
               const currentLabel = delayLabel(currentDelay)
               return (
-                <AccordionPrimitive.Item
-                  key={group.name}
-                  value={group.name}
-                  className="overflow-hidden rounded-xl border border-stroke bg-card/50 backdrop-blur-xl"
-                >
+                <AccordionPrimitive.Item key={group.name} value={group.name}>
                   <AccordionPrimitive.Header className="relative flex">
                     {/* No radius of its own: the card clips the corners, so they always match the
                         border and the bottom stays square above the open list */}
-                    <AccordionPrimitive.Trigger className="group/trigger flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 py-2 pr-2.5 pl-2 text-left transition-colors outline-none hover:bg-card/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
-                      <span
-                        className={cn(
-                          'flex size-7 shrink-0 items-center justify-center rounded-md border [&_svg]:size-3.5',
-                          typeColor
-                        )}
-                      >
-                        {groupTypeIcon[group.type] || <Zap />}
-                      </span>
+                    <AccordionPrimitive.Trigger className="group/trigger flex h-12 min-w-0 flex-1 cursor-pointer items-center gap-2.5 px-2.5 text-left transition-colors outline-none hover:bg-card/30 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset">
+                      {/* The group's own icon, as on the proxies page; the type icon stands in for
+                          one that does not load */}
+                      {group.icon ? (
+                        <Avatar className="size-7 rounded-md bg-transparent">
+                          <AvatarImage src={groupIconSrc(group.icon)} />
+                          <AvatarFallback
+                            className={cn('rounded-md border [&_svg]:size-3.5', typeColor)}
+                          >
+                            {typeIcon}
+                          </AvatarFallback>
+                        </Avatar>
+                      ) : (
+                        <span
+                          className={cn(
+                            'flex size-7 shrink-0 items-center justify-center rounded-md border [&_svg]:size-3.5',
+                            typeColor
+                          )}
+                        >
+                          {typeIcon}
+                        </span>
+                      )}
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flag-emoji truncate text-sm leading-tight font-semibold">
+                        <span className="flag-emoji truncate text-[13px] leading-tight font-semibold">
                           {group.name}
                         </span>
                         {/* The delay follows the current host it belongs to. Only a measured one:
@@ -465,7 +517,7 @@ const TrayMenuApp: React.FC = () => {
                     </Button>
                   </AccordionPrimitive.Header>
                   <AccordionPrimitive.Content className="overflow-hidden data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down">
-                    <div className="flex flex-col gap-0.5 border-t border-stroke/60 p-1.5">
+                    <div className="flex flex-col gap-0.5 border-t border-stroke/60 p-1">
                       {group.all.map((proxy) => {
                         const active = proxy.name === group.now
                         const delay = lastDelay(proxy)
@@ -473,15 +525,14 @@ const TrayMenuApp: React.FC = () => {
                         const delayTitle = label
                           ? `${label} · ${t('sider.delayTest')}`
                           : t('sider.delayTest')
-                        // A group test covers every node in it
-                        const proxyTesting = testing || testingProxies.has(proxy.name)
+                        const proxyTesting = testingProxies.has(proxy.name)
                         // Two sibling buttons, since one may not contain the other; the row clips
                         // their corners
                         return (
                           <div
                             key={proxy.name}
                             className={cn(
-                              'flex overflow-hidden rounded-lg border text-xs transition-colors',
+                              'flex h-8 overflow-hidden rounded-lg border text-[13px] transition-colors',
                               active
                                 ? 'border-stroke-power-on/50 bg-gradient-to-br from-gradient-start-power-on/15 to-gradient-end-power-on/15 font-medium'
                                 : 'border-transparent hover:bg-accent/50'
@@ -491,7 +542,7 @@ const TrayMenuApp: React.FC = () => {
                               type="button"
                               aria-current={active || undefined}
                               onClick={() => onSelectProxy(group, proxy.name)}
-                              className="flex min-w-0 flex-1 cursor-pointer items-center py-1.5 pr-1 pl-2.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+                              className="flex min-w-0 flex-1 cursor-pointer items-center pr-1 pl-2.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
                             >
                               <span className="flag-emoji truncate" title={proxy.name}>
                                 {proxy.name}
@@ -524,7 +575,7 @@ const TrayMenuApp: React.FC = () => {
         )}
       </div>
 
-      <div className="flex items-center gap-1 border-t border-stroke/60 bg-card/30 p-2 backdrop-blur-xl">
+      <div className="flex items-center gap-1.5 p-2">
         {profiles.length > 0 && (
           <Select
             value={pendingProfile ?? profileConfig?.current}
@@ -559,14 +610,17 @@ const TrayMenuApp: React.FC = () => {
         >
           <AppWindow className="size-4" />
         </Button>
+        {/* Quitting stands apart from the rest */}
+        <span aria-hidden className="mx-0.5 h-5 w-px bg-stroke" />
         <Button
-          size="sm"
+          size="icon-sm"
           variant="ghost"
+          aria-label={t('common.quit')}
+          title={t('common.quit')}
           onClick={() => notDialogQuit()}
           className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
         >
           <LogOut className="size-4" />
-          {t('common.quit')}
         </Button>
       </div>
     </div>
