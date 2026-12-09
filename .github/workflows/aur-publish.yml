@@ -113,10 +113,69 @@ jobs:
             sed -i '/^sha256sums_aarch64=/d' PKGBUILD
           fi
 
+          # The package repacks the .deb without its maintainer scripts, so package() and the
+          # scriptlet do their work. Written on every publish to match what the release ships.
+          # package() sets the setuid bit postinst would, on the alpha core only if the build opted
+          # into it: makepkg runs it under bash -e, and a chmod of a missing file fails the install
+          cat > /tmp/aur-package-fn << 'PKGEOF'
+          package() {
+              cd "$srcdir"
+              cp -R usr opt "$pkgdir"
+              chmod +sx "$pkgdir/opt/Koala.Clash/resources/sidecar/mihomo"
+              if [ -f "$pkgdir/opt/Koala.Clash/resources/sidecar/mihomo-alpha" ]; then
+                  chmod +sx "$pkgdir/opt/Koala.Clash/resources/sidecar/mihomo-alpha"
+              fi
+          }
+          PKGEOF
+          awk -v fn=/tmp/aur-package-fn '
+            /^package\(\) *\{/ { while ((getline line < fn) > 0) print line; found = 1; skip = 1; next }
+            skip { if (/^\}/) skip = 0; next }
+            { print }
+            END { if (!found || skip) exit 1 }
+          ' PKGBUILD > PKGBUILD.new || { echo "::error::Could not find package() in PKGBUILD"; exit 1; }
+          mv PKGBUILD.new PKGBUILD
+
+          # The scriptlet does for the service what build/linux/postinst and prerm do. The service
+          # from before the fork goes only once the update removed its binary: a re-release of 1.6.1
+          # still runs it. pacman runs pre_remove only on removal, not on upgrades
+          cat > koala-clash.install << 'INSTEOF'
+          _files=/opt/Koala.Clash/resources/files
+
+          post_install() {
+              if [ -f /etc/systemd/system/SparkleService.service ] && [ ! -e "$_files/sparkle-service" ]; then
+                  systemctl disable --now SparkleService >/dev/null 2>&1 || true
+                  rm -f /etc/systemd/system/SparkleService.service
+                  systemctl daemon-reload >/dev/null 2>&1 || true
+                  rm -rf /var/lib/sparkle/service
+              fi
+
+              if [ -x "$_files/koala-clash-service" ] &&
+                  "$_files/koala-clash-service" service status 2>&1 | grep -q '"state": "running"'; then
+                  "$_files/koala-clash-service" service restart >/dev/null 2>&1 || true
+              fi
+          }
+
+          post_upgrade() {
+              post_install
+          }
+
+          pre_remove() {
+              if [ -x "$_files/koala-clash-service" ]; then
+                  "$_files/koala-clash-service" service uninstall >/dev/null 2>&1 || true
+              fi
+          }
+          INSTEOF
+          if grep -q '^install=' PKGBUILD; then
+            sed -i 's/^install=.*/install=koala-clash.install/' PKGBUILD
+          else
+            sed -i '/^source_x86_64=/i install=koala-clash.install' PKGBUILD
+          fi
+          grep -qx 'install=koala-clash.install' PKGBUILD || { echo "::error::Could not set install= in PKGBUILD"; exit 1; }
+
           # pkgrel: reset on a new version, bump when the same version is re-released
           if [ "$OLD_PKGVER" != "$PKGVER" ]; then
             PKGREL=1
-          elif git diff --quiet -- PKGBUILD; then
+          elif git diff --quiet -- PKGBUILD koala-clash.install; then
             PKGREL="$OLD_PKGREL"
           else
             PKGREL=$((OLD_PKGREL + 1))
@@ -138,7 +197,7 @@ jobs:
         run: |
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git config user.name "Github Actions (coolcoala)"
-          git add PKGBUILD .SRCINFO
+          git add PKGBUILD .SRCINFO koala-clash.install
 
           if git diff --cached --quiet; then
             echo "Nothing changed, skipping push"
