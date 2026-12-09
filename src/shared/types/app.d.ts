@@ -16,6 +16,10 @@ interface ISysProxyConfig {
 // How node latency is shown: `ping` as a number, `indicator` as a coloured dot
 type PingDisplay = 'ping' | 'indicator'
 
+// What a click on the tray icon does: open the tray menu, show or hide the main window, or work
+// the main switch as the Home button does
+type TrayClickAction = 'menu' | 'window' | 'connect'
+
 interface AppConfig {
   core: 'mihomo' | 'mihomo-alpha'
   corePermissionMode?: 'elevated' | 'service'
@@ -62,6 +66,9 @@ interface AppConfig {
   customGeo?: MihomoGeoKey[]
   useDockIcon?: boolean
   useCustomTrayMenu?: boolean
+  // unset follows the platform, see src/shared/tray-click.ts
+  trayLeftClick?: TrayClickAction
+  trayRightClick?: TrayClickAction
   showWindowShortcut?: string
   showFloatingWindowShortcut?: string
   triggerSysProxyShortcut?: string

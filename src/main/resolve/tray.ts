@@ -24,12 +24,14 @@ import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, screen, Tr
 import { release } from 'os'
 import { triggerSysProxy } from '../sys/sysproxy'
 import { quitWithoutCore } from '../core/manager'
+import { getCoreState } from '../core/status'
 import { mihomoHotReloadConfig } from '../core/mihomoApi'
 import { floatingWindow } from './floatingWindow'
 import { is } from '@electron-toolkit/utils'
 import { join } from 'path'
 import { applyTheme } from './theme'
 import { t } from '../utils/i18n'
+import { TrayButton, trayClickAction } from '../../shared/tray-click'
 
 export let tray: Tray | null = null
 export let customTrayWindow: BrowserWindow | null = null
@@ -189,7 +191,7 @@ async function showCustomTray(): Promise<void> {
   customTrayWindow.focus()
 }
 
-async function handleTrayClick(): Promise<void> {
+async function showTrayMenu(): Promise<void> {
   const { useCustomTrayMenu = false } = await getAppConfig()
   if (useCustomTrayMenu) {
     await showCustomTray()
@@ -198,12 +200,75 @@ async function handleTrayClick(): Promise<void> {
   }
 }
 
+// The main switch, worked as the Home button and the extended menu work it
+// (renderer utils/connection.ts): it connects the way picked in the settings, and disconnects
+// both TUN and the system proxy mode, since traffic goes through the app while either is on
+async function toggleConnection(): Promise<void> {
+  // The main window explains what is wrong with the core and how to fix it
+  if (getCoreState().status === 'error') {
+    await showMainWindow()
+    return
+  }
+  const {
+    mainSwitchMode = 'tun',
+    sysProxy,
+    proxyMode = false,
+    onlyActiveDevice = false
+  } = await getAppConfig()
+  const { tun, 'mixed-port': mixedPort } = await getControledMihomoConfig()
+  const { enable: writeSysProxy = true, mode: sysProxyMode } = sysProxy || {}
+  const tunEnabled = tun?.enable ?? false
+  try {
+    if (!tunEnabled && !proxyMode) {
+      if (mainSwitchMode === 'tun') {
+        await patchControledMihomoConfig({ tun: { enable: true } })
+        await mihomoHotReloadConfig()
+      } else {
+        // A manual system proxy points at the mixed port: with that port closed there is nothing to turn on
+        if (writeSysProxy && sysProxyMode === 'manual' && mixedPort === 0) return
+        await patchAppConfig({ proxyMode: true })
+        await mihomoHotReloadConfig()
+        if (writeSysProxy) await triggerSysProxy(true, onlyActiveDevice)
+      }
+    } else {
+      if (tunEnabled) await patchControledMihomoConfig({ tun: { enable: false } })
+      if (proxyMode) {
+        if (writeSysProxy) await triggerSysProxy(false, onlyActiveDevice)
+        await patchAppConfig({ proxyMode: false })
+      }
+      await mihomoHotReloadConfig()
+    }
+    mainWindow?.webContents.send('appConfigUpdated')
+    mainWindow?.webContents.send('controledMihomoConfigUpdated')
+    floatingWindow?.webContents.send('appConfigUpdated')
+    floatingWindow?.webContents.send('controledMihomoConfigUpdated')
+    await updateTrayIcon()
+  } catch {
+    // ignore
+  } finally {
+    ipcMain.emit('updateTrayMenu')
+  }
+}
+
+// Read on every click, so a choice made in the settings applies without making the tray again
+async function onTrayClick(button: TrayButton): Promise<void> {
+  switch (trayClickAction(await getAppConfig(), process.platform, button)) {
+    case 'menu':
+      await showTrayMenu()
+      break
+    case 'window':
+      await triggerMainWindow()
+      break
+    case 'connect':
+      await toggleConnection()
+      break
+  }
+}
+
 export const buildContextMenu = async (): Promise<Menu> => {
   const { mode, tun } = await getControledMihomoConfig()
   const {
-    sysProxy,
     proxyMode = false,
-    onlyActiveDevice = false,
     autoCloseConnection,
     proxyInTray = true,
     mainSwitchMode = 'tun',
@@ -292,42 +357,9 @@ export const buildContextMenu = async (): Promise<Menu> => {
     { type: 'separator' },
     {
       type: 'normal',
-      label: (mainSwitchMode === 'tun' ? (tun?.enable ?? false) : proxyMode)
-        ? t('tray.disable')
-        : t('tray.enable'),
+      label: (tun?.enable ?? false) || proxyMode ? t('tray.disable') : t('tray.enable'),
       accelerator: mainSwitchMode === 'tun' ? triggerTunShortcut : triggerSysProxyShortcut,
-      click: async (): Promise<void> => {
-        const currentEnabled = mainSwitchMode === 'tun' ? (tun?.enable ?? false) : proxyMode
-        const enable = !currentEnabled
-        try {
-          if (mainSwitchMode === 'tun') {
-            await patchControledMihomoConfig({ tun: { enable } })
-            mainWindow?.webContents.send('controledMihomoConfigUpdated')
-            floatingWindow?.webContents.send('controledMihomoConfigUpdated')
-          } else {
-            if (enable) {
-              await patchAppConfig({ proxyMode: true })
-              await mihomoHotReloadConfig()
-              if (sysProxy.enable) {
-                await triggerSysProxy(true, onlyActiveDevice)
-              }
-            } else {
-              if (sysProxy.enable) {
-                await triggerSysProxy(false, onlyActiveDevice)
-              }
-              await patchAppConfig({ proxyMode: false })
-              await mihomoHotReloadConfig()
-            }
-            mainWindow?.webContents.send('appConfigUpdated')
-            floatingWindow?.webContents.send('appConfigUpdated')
-          }
-          await updateTrayIcon()
-        } catch {
-          // ignore
-        } finally {
-          ipcMain.emit('updateTrayMenu')
-        }
-      }
+      click: (): Promise<void> => toggleConnection()
     },
     { type: 'separator' },
     ...(globalModeAllowed
@@ -452,25 +484,11 @@ export async function createTray(): Promise<void> {
     if (!useDockIcon && app.dock) {
       app.dock.hide()
     }
-    tray?.addListener('right-click', async () => {
-      await triggerMainWindow()
-    })
-    tray?.addListener('click', async () => {
-      await handleTrayClick()
-    })
   }
-  if (process.platform === 'win32') {
-    tray?.addListener('click', async () => {
-      await triggerMainWindow()
-    })
-    tray?.addListener('right-click', async () => {
-      await handleTrayClick()
-    })
-  }
-  if (process.platform === 'linux') {
-    tray?.addListener('click', async () => {
-      await triggerMainWindow()
-    })
+  tray?.addListener('click', () => onTrayClick('left'))
+  // Linux has no right-click event: the system opens the menu given by setContextMenu
+  if (process.platform !== 'linux') {
+    tray?.addListener('right-click', () => onTrayClick('right'))
   }
 }
 

@@ -3,6 +3,13 @@ import { Trans, useTranslation } from 'react-i18next'
 import { useTheme } from 'next-themes'
 import { RadioGroup } from 'radix-ui'
 import { cn } from '@renderer/lib/utils'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@renderer/components/ui/select'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { platform } from '@renderer/utils/init'
 import {
@@ -13,6 +20,7 @@ import {
   showTrayIcon
 } from '@renderer/utils/ipc'
 import { Group, InlineLink, Notice, Row, Section, Segmented, SwitchRow } from '../ui'
+import { TrayButton, trayClickAction } from '../../../../../shared/tray-click'
 
 // The window backgrounds the app itself uses, drawn small
 function MiniWindow(props: { dark: boolean; className?: string }): React.JSX.Element {
@@ -84,6 +92,65 @@ function ThemePicker(): React.JSX.Element {
   )
 }
 
+const trayClickKey = {
+  left: 'trayLeftClick',
+  right: 'trayRightClick'
+} as const satisfies Record<TrayButton, keyof AppConfig>
+
+function TrayClickRow(props: { button: TrayButton }): React.JSX.Element {
+  const { t } = useTranslation()
+  const { appConfig, patchAppConfig } = useAppConfig()
+  const other: TrayButton = props.button === 'left' ? 'right' : 'left'
+  const label =
+    props.button === 'left' ? t('settings.interface.leftClick') : t('settings.interface.rightClick')
+  // On Linux the system opens the menu itself and the tray cannot
+  const actions: TrayClickAction[] =
+    platform === 'linux' ? ['window', 'connect'] : ['menu', 'window', 'connect']
+  const actionLabel: Record<TrayClickAction, string> = {
+    menu: t('settings.interface.clickMenu'),
+    window: t('settings.interface.clickWindow'),
+    connect: t('settings.interface.clickConnect')
+  }
+
+  const onChange = (action: TrayClickAction): void => {
+    const patch: Partial<AppConfig> = { [trayClickKey[props.button]]: action }
+    // The menu holds Quit, on Windows the only one there is: when this button gives the menu up,
+    // the other one takes it over
+    if (
+      platform !== 'linux' &&
+      action !== 'menu' &&
+      trayClickAction(appConfig, platform, other) !== 'menu'
+    ) {
+      patch[trayClickKey[other]] = 'menu'
+    }
+    patchAppConfig(patch)
+  }
+
+  return (
+    <Row
+      id={`tray-${props.button}-click`}
+      label={label}
+      control={
+        <Select
+          value={trayClickAction(appConfig, platform, props.button)}
+          onValueChange={(v) => onChange(v as TrayClickAction)}
+        >
+          <SelectTrigger size="sm" className="w-68" aria-label={label}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {actions.map((action) => (
+              <SelectItem key={action} value={action}>
+                {actionLabel[action]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      }
+    />
+  )
+}
+
 const InterfaceSection: React.FC = () => {
   const { t } = useTranslation()
   const { appConfig, patchAppConfig } = useAppConfig()
@@ -145,7 +212,9 @@ const InterfaceSection: React.FC = () => {
             else closeTrayIcon()
           }}
         >
-          {/* On Linux the tray icon only has the system menu */}
+          <TrayClickRow button="left" />
+          {/* On Linux the tray icon only has the system menu, opened by the system */}
+          {platform !== 'linux' && <TrayClickRow button="right" />}
           {platform !== 'linux' && (
             <Row
               id="tray-menu"

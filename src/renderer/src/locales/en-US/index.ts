@@ -476,6 +476,11 @@ export default {
       menuExtendedHint: 'With proxy groups and latency',
       menuSystem: 'System',
       showCurrentNode: 'Show the selected server',
+      leftClick: 'Left click',
+      rightClick: 'Right click',
+      clickMenu: 'Open the menu',
+      clickWindow: 'Show or hide the window',
+      clickConnect: 'Connect or disconnect',
       dockIcon: 'Dock icon',
       noWayToOpen:
         'The window will open only by launching the app again or with a <goto>shortcut</goto>',

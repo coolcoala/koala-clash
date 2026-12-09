@@ -485,6 +485,11 @@ export default {
       menuExtendedHint: 'С группами прокси и задержками',
       menuSystem: 'Системное',
       showCurrentNode: 'Показывать текущий сервер',
+      leftClick: 'Левая кнопка',
+      rightClick: 'Правая кнопка',
+      clickMenu: 'Открыть меню',
+      clickWindow: 'Показать или скрыть окно',
+      clickConnect: 'Подключиться или отключиться',
       dockIcon: 'Иконка в Dock',
       noWayToOpen:
         'Окно можно будет открыть только повторным запуском или <goto>горячей клавишей</goto>',
