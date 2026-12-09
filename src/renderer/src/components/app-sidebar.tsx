@@ -25,6 +25,8 @@ import {
 } from '@renderer/components/ui/sidebar'
 import OutboundModeSwitcher from '@renderer/components/sider/outbound-mode-switcher'
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
+import { isDraftDirty, useRulesDraftStore } from '@renderer/store/rules-draft-store'
+import { useSkippedRules } from '@renderer/hooks/use-skipped-rules'
 import ConfigViewer from '@renderer/components/sider/config-viewer'
 
 const navItems = [
@@ -46,6 +48,10 @@ const AppSidebar: React.FC = () => {
   const { toggleSidebar, state } = useSidebar()
   const collapsed = state === 'collapsed'
   const [showRuntimeConfig, setShowRuntimeConfig] = useState(false)
+  // rules edited and not saved yet: the page keeps them, the sidebar marks it
+  const rulesUnsaved = useRulesDraftStore((s) => isDraftDirty(s.draft))
+  // own rules the core is running without
+  const rulesBroken = useSkippedRules().length > 0
   const { profileConfig } = useProfileConfig()
   const hasProfiles = (profileConfig?.items?.length ?? 0) > 0
   const currentProfile = profileConfig?.items?.find((i) => i.id === profileConfig.current)
@@ -69,11 +75,19 @@ const AppSidebar: React.FC = () => {
               {filteredNavItems.map((item) => {
                 const Icon = item.icon
                 const isActive = location.pathname.includes(item.path)
+                const unsaved = item.key === 'rule' && rulesUnsaved
+                const broken = item.key === 'rule' && !rulesUnsaved && rulesBroken
                 return (
                   <SidebarMenuItem key={item.key}>
                     <SidebarMenuButton
-                      className="cursor-pointer"
-                      tooltip={t(item.i18nKey)}
+                      className="relative cursor-pointer"
+                      tooltip={
+                        unsaved
+                          ? t('sider.rulesUnsaved')
+                          : broken
+                            ? t('sider.rulesBroken')
+                            : t(item.i18nKey)
+                      }
                       isActive={isActive}
                       data-guide={item.key === 'main' ? 'sidebar-home-button' : undefined}
                       onClick={() => navigate(item.path)}
@@ -83,6 +97,18 @@ const AppSidebar: React.FC = () => {
                     >
                       <Icon className="size-4" />
                       <span>{t(item.i18nKey)}</span>
+                      {broken && (
+                        <span
+                          aria-label={t('sider.rulesBroken')}
+                          className="absolute top-1 right-1 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+                        />
+                      )}
+                      {unsaved && (
+                        <span
+                          aria-label={t('sider.rulesUnsaved')}
+                          className="absolute top-1 right-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                        />
+                      )}
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 )

@@ -17,6 +17,7 @@ import {
 } from '../utils/template'
 import { linkGeoFiles } from '../utils/geo'
 import { existsSync } from 'fs'
+import { ruleProblem, ruleScopeOf } from '../../shared/rule-check'
 
 let runtimeConfigStr: string,
   rawProfileStr: string,
@@ -169,6 +170,19 @@ export async function getEffectiveGeo(): Promise<MihomoGeoSettings> {
 }
 
 // 辅助函数：处理带偏移量的规则
+// Own rules (profiles/<id>.rules.yaml) the core would refuse in the last built config
+let skippedRules: SkippedRules = { rules: [] }
+
+export const getSkippedRules = (): SkippedRules => skippedRules
+
+// "N,RULE" puts a rule at position N; the rule itself follows the number
+const withoutOffset = (line: string): string => {
+  const parts = line.split(',')
+  return parts.length >= 3 && parts[0].trim() !== '' && !isNaN(Number(parts[0]))
+    ? parts.slice(1).join(',')
+    : line
+}
+
 function processRulesWithOffset(ruleStrings: string[], currentRules: string[], isAppend = false) {
   const normalRules: string[] = []
   const rules = [...currentRules]
@@ -249,6 +263,7 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
     currentProfile['find-process-mode'] = defaultFindProcessMode
   }
 
+  skippedRules = { profileId: current, rules: [] }
   const ruleFilePath = rulePath(current || 'default')
   if (existsSync(ruleFilePath)) {
     const ruleFileContent = await readFile(ruleFilePath, 'utf-8')
@@ -292,6 +307,22 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
           const ruleStr = Array.isArray(rule) ? rule.join(',') : rule
           return !deleteSet.has(ruleStr)
         })
+      }
+
+      // One own rule naming a group the subscription has since renamed would make the core
+      // refuse the whole config. Such rules stay in the file but are left out here, after the
+      // offsets are applied so the others keep their places; the rules page lists them
+      const scope = ruleScopeOf(currentProfile)
+      const broken = new Map<string, SkippedRule>()
+      for (const line of [...(ruleData.prepend ?? []), ...(ruleData.append ?? [])]) {
+        if (typeof line !== 'string') continue
+        const rule = withoutOffset(line)
+        const problem = ruleProblem(rule, scope)
+        if (problem) broken.set(rule, { rule, problem })
+      }
+      if (broken.size > 0) {
+        rules = rules.filter((rule) => !broken.has(Array.isArray(rule) ? rule.join(',') : rule))
+        skippedRules = { profileId: current, rules: [...broken.values()] }
       }
 
       currentProfile.rules = rules as unknown as []

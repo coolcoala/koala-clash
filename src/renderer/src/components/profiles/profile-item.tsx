@@ -12,8 +12,11 @@ import { calcTraffic } from '@renderer/utils/calc'
 import dayjs from 'dayjs'
 import React, { useEffect, useMemo, useState } from 'react'
 import EditFileModal from './edit-file-modal'
-import EditRulesModal from './edit-rules-modal'
 import EditInfoModal from './edit-info-modal'
+import ConfirmModal from '@renderer/components/base/base-confirm'
+import { useNavigate } from 'react-router-dom'
+import { isDraftDirty, useRulesDraftStore } from '@renderer/store/rules-draft-store'
+import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { isProfileEdited, openFile } from '@renderer/utils/ipc'
@@ -80,7 +83,10 @@ const ProfileItem: React.FC<Props> = (props) => {
   const [selecting, setSelecting] = useState(false)
   const [openInfoEditor, setOpenInfoEditor] = useState(false)
   const [openFileEditor, setOpenFileEditor] = useState(false)
-  const [openRulesEditor, setOpenRulesEditor] = useState(false)
+  // another profile's rules have unsaved edits; opening these would drop them
+  const [draftToDrop, setDraftToDrop] = useState<string | null>(null)
+  const navigate = useNavigate()
+  const { profileConfig } = useProfileConfig()
   // A new version of the subscription may drop edits, so it is checked again after each update
   const { data: edited, mutate: mutateEdited } = useSWR(
     info.type === 'remote' ? ['isProfileEdited', info.id, info.updated] : null,
@@ -190,6 +196,14 @@ const ProfileItem: React.FC<Props> = (props) => {
     return list
   }, [info, t])
 
+  const openRules = (): void => {
+    useRulesDraftStore.getState().open(info.id, '/profiles')
+    navigate('/rules')
+  }
+
+  const profileName = (id: string): string =>
+    profileConfig?.items?.find((item) => item.id === id)?.name ?? ''
+
   const onMenuAction = async (key: string): Promise<void> => {
     switch (key) {
       case 'update': {
@@ -210,7 +224,12 @@ const ProfileItem: React.FC<Props> = (props) => {
         break
       }
       case 'edit-rules': {
-        setOpenRulesEditor(true)
+        const draft = useRulesDraftStore.getState().draft
+        if (draft && draft.profileId !== info.id && isDraftDirty(draft)) {
+          setDraftToDrop(draft.profileId)
+        } else {
+          openRules()
+        }
         break
       }
       case 'open-file': {
@@ -264,7 +283,32 @@ const ProfileItem: React.FC<Props> = (props) => {
           }}
         />
       )}
-      {openRulesEditor && <EditRulesModal id={info.id} onClose={() => setOpenRulesEditor(false)} />}
+      {draftToDrop && (
+        <ConfirmModal
+          title={t('pages.rules.editor.dropDraftTitle')}
+          description={t('pages.rules.editor.dropDraftText', {
+            name: profileName(draftToDrop)
+          })}
+          onChange={(open) => !open && setDraftToDrop(null)}
+          buttons={[
+            {
+              key: 'back',
+              text: t('pages.rules.editor.backToEdit'),
+              variant: 'ghost',
+              onPress: () => navigate('/rules')
+            },
+            {
+              key: 'drop',
+              text: t('profile.discardChanges'),
+              variant: 'destructive',
+              onPress: () => {
+                useRulesDraftStore.getState().close()
+                openRules()
+              }
+            }
+          ]}
+        />
+      )}
       {openInfoEditor && (
         <EditInfoModal
           item={info}

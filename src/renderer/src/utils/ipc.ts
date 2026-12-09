@@ -60,6 +60,11 @@ export async function mihomoRules(): Promise<ControllerRules> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('mihomoRules'))
 }
 
+// Own rules left out of the running config: their group or rule set is gone from the profile
+export async function getSkippedRules(): Promise<SkippedRules> {
+  return await window.electron.ipcRenderer.invoke('getSkippedRules')
+}
+
 export async function mihomoProxies(): Promise<ControllerProxies> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('mihomoProxies'))
 }

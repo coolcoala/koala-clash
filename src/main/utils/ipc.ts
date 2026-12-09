@@ -93,7 +93,8 @@ import {
   getCurrentProfileStr,
   getEffectivePorts,
   getEffectiveLogLevel,
-  getEffectiveGeo
+  getEffectiveGeo,
+  getSkippedRules
 } from '../core/factory'
 import { getInterfaces } from '../sys/interface'
 import { getCurrentSSID } from '../sys/ssid'
@@ -164,6 +165,7 @@ export function registerIpcMainHandlers(): void {
     ipcErrorWrapper(mihomoCloseAllConnections)(name)
   )
   ipcMain.handle('mihomoRules', ipcErrorWrapper(mihomoRules))
+  ipcMain.handle('getSkippedRules', () => getSkippedRules())
   ipcMain.handle('mihomoProxies', ipcErrorWrapper(mihomoProxies))
   ipcMain.handle('mihomoGroups', async () => {
     await waitForGroupsReady()

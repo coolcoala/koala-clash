@@ -1,41 +1,77 @@
 import BasePage from '@renderer/components/base/base-page'
-import RuleItem from '@renderer/components/rules/rule-item'
-import EditRulesModal from '@renderer/components/profiles/edit-rules-modal'
+import RuleItem, { RuleTargetLabel } from '@renderer/components/rules/rule-item'
+import { useRuleText } from '@renderer/components/rules/use-rule-text'
+import RulesEditor from '@renderer/components/rules/rules-editor'
+import ConnectionsEmpty from '@renderer/components/connections/connections-empty'
 import { Virtuoso } from 'react-virtuoso'
 import { useMemo, useState } from 'react'
-import { Separator } from '@renderer/components/ui/separator'
-import { Input } from '@renderer/components/ui/input'
 import { Button } from '@renderer/components/ui/button'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput
+} from '@renderer/components/ui/input-group'
 import { useRules } from '@renderer/hooks/use-rules'
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
+import { useOutboundMode } from '@renderer/hooks/use-outbound-mode'
+import { useRulesDraftStore } from '@renderer/store/rules-draft-store'
+import { useSkippedRules } from '@renderer/hooks/use-skipped-rules'
 import { includesIgnoreCase } from '@renderer/utils/includes'
+import { isMatchRule } from '@renderer/utils/rule-text'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
-import { Database, Pencil } from 'lucide-react'
+import { Database, ListX, Pencil, SearchX, TriangleAlert, X } from 'lucide-react'
 
 const Rules: React.FC = () => {
+  const editing = useRulesDraftStore((s) => s.draft !== null)
+  return editing ? <RulesEditor /> : <RulesView />
+}
+
+const RulesView: React.FC = () => {
   const { t } = useTranslation()
   const { rules } = useRules()
   const { profileConfig } = useProfileConfig()
+  const { mode, setMode } = useOutboundMode()
+  const ruleText = useRuleText()
+  const openDraft = useRulesDraftStore((s) => s.open)
+  const skipped = useSkippedRules()
   const [filter, setFilter] = useState('')
-  const [showRulesEditor, setShowRulesEditor] = useState(false)
   const navigate = useNavigate()
 
-  const filteredRules = useMemo(() => {
-    if (!rules) return []
-    if (filter === '') return rules.rules
-    return rules.rules.filter((rule) => {
-      return (
-        includesIgnoreCase(rule.payload, filter) ||
-        includesIgnoreCase(rule.type, filter) ||
-        includesIgnoreCase(rule.proxy, filter)
+  const items = useMemo(
+    () => (rules?.rules ?? []).map((rule, pos) => ({ rule, pos, text: ruleText(rule) })),
+    [rules, ruleText]
+  )
+  // MATCH closes the list: it is pinned under it as "everything else"
+  const fallback = useMemo(() => items.find((i) => isMatchRule(i.rule.type)), [items])
+  const shown = useMemo(() => {
+    const body = items.filter((i) => !isMatchRule(i.rule.type))
+    if (filter === '') return body
+    return body.filter(({ rule, text }) =>
+      [rule.payload, rule.type, rule.proxy, text.value, text.condition, text.target].some((s) =>
+        includesIgnoreCase(s, filter)
       )
-    })
-  }, [rules, filter])
+    )
+  }, [items, filter])
+
+  // a profile of a single MATCH has nothing to list above "everything else"
+  const emptyState =
+    filter === '' && fallback ? null : filter !== '' ? (
+      <ConnectionsEmpty
+        icon={SearchX}
+        title={t('pages.rules.emptyFilterTitle')}
+        description={t('pages.rules.emptyFilterDescription')}
+        action={{ label: t('pages.rules.clearFilter'), onClick: () => setFilter('') }}
+      />
+    ) : (
+      <ConnectionsEmpty icon={ListX} title={t('pages.rules.emptyTitle')} />
+    )
 
   return (
     <BasePage
       title={t('pages.rules.title')}
+      contentClassName="flex flex-col overflow-hidden"
       header={
         <>
           {profileConfig?.current && (
@@ -44,7 +80,10 @@ const Rules: React.FC = () => {
               variant="ghost"
               className="app-nodrag"
               title={t('profile.editRule')}
-              onClick={() => setShowRulesEditor(true)}
+              aria-label={t('profile.editRule')}
+              onClick={() => {
+                if (profileConfig?.current) openDraft(profileConfig.current, '/rules')
+              }}
             >
               <Pencil className="size-4" />
             </Button>
@@ -54,6 +93,7 @@ const Rules: React.FC = () => {
             variant="ghost"
             className="app-nodrag"
             title={t('pages.resources.title')}
+            aria-label={t('pages.resources.title')}
             onClick={() => navigate('/resources')}
           >
             <Database className="text-lg" />
@@ -61,37 +101,92 @@ const Rules: React.FC = () => {
         </>
       }
     >
-      {showRulesEditor && profileConfig?.current && (
-        <EditRulesModal
-          id={profileConfig.current}
-          onClose={() => setShowRulesEditor(false)}
-        />
+      {skipped.length > 0 && profileConfig?.current && (
+        <div
+          role="status"
+          className="mx-2 mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+        >
+          <TriangleAlert className="size-4 shrink-0 text-warning" />
+          <span className="min-w-0 flex-1">{t('pages.rules.brokenRules')}</span>
+          <Button
+            size="xs"
+            variant="outline"
+            onClick={() => {
+              if (profileConfig?.current) {
+                openDraft(profileConfig.current, '/rules', { onlyBroken: true })
+              }
+            }}
+          >
+            {t('pages.rules.fix')}
+          </Button>
+        </div>
       )}
-      <div className="sticky top-0 z-40">
-        <div className="flex px-2 pb-2">
-          <Input
+      {mode && mode !== 'rule' && (
+        <div
+          role="status"
+          className="mx-2 mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
+        >
+          <TriangleAlert className="size-4 shrink-0 text-warning" />
+          <span className="min-w-0 flex-1">
+            {mode === 'global'
+              ? t('pages.rules.globalModeNotice')
+              : t('pages.rules.directModeNotice')}
+          </span>
+          <Button size="xs" variant="outline" onClick={() => setMode('rule')}>
+            {t('pages.rules.switchToRuleMode')}
+          </Button>
+        </div>
+      )}
+      <div className="flex shrink-0 px-2 pb-2">
+        <InputGroup className="h-8">
+          <InputGroupInput
             className="h-8 text-sm"
             value={filter}
             placeholder={t('common.filter')}
             onChange={(e) => setFilter(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setFilter('')}
           />
-        </div>
-        <Separator className="mx-2"/>
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-xs"
+              variant="ghost"
+              className={filter ? '' : 'pointer-events-none opacity-0'}
+              disabled={!filter}
+              aria-label={t('pages.rules.clearFilter')}
+              onClick={() => setFilter('')}
+            >
+              <X className="text-base" />
+            </InputGroupButton>
+          </InputGroupAddon>
+        </InputGroup>
       </div>
-      <div className="h-[calc(100vh-108px)] mt-px">
-        <Virtuoso
-          data={filteredRules}
-          itemContent={(i, rule) => (
-            <RuleItem
-              index={i}
-              type={rule.type}
-              payload={rule.payload}
-              proxy={rule.proxy}
-              size={rule.size}
-            />
+      {rules && (
+        <div className="mx-2 mb-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl">
+          <div className="min-h-0 flex-1">
+            {shown.length > 0 ? (
+              <Virtuoso
+                className="custom-scrollbar"
+                data={shown}
+                computeItemKey={(_, item) => item.pos}
+                itemContent={(i, item) => (
+                  <RuleItem rule={item.rule} text={item.text} first={i === 0} />
+                )}
+              />
+            ) : (
+              emptyState
+            )}
+          </div>
+          {fallback && (
+            <div
+              title={t('pages.rules.everythingElseHint')}
+              className="flex h-11 shrink-0 items-center gap-3 border-t border-stroke bg-card/40 px-3"
+            >
+              <span className="flex-1 text-sm font-medium">{t('pages.rules.everythingElse')}</span>
+              <RuleTargetLabel kind={fallback.text.kind} label={fallback.text.target} />
+            </div>
           )}
-        />
-      </div>
+        </div>
+      )}
     </BasePage>
   )
 }

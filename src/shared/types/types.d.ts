@@ -62,3 +62,14 @@ type Fingerprints =
   | 'edge'
   | '360'
   | 'qq'
+
+// Own rules left out of the running config because the core would refuse them
+interface SkippedRule {
+  rule: string
+  problem: { kind: 'target' | 'ruleSet'; name: string }
+}
+
+interface SkippedRules {
+  profileId?: string
+  rules: SkippedRule[]
+}
