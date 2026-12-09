@@ -35,7 +35,6 @@ interface AppConfig {
   spinFloatingIcon?: boolean
   disableTray?: boolean
   showFloatingWindow?: boolean
-  pauseSSID?: string[]
   autoLightweight?: boolean
   autoLightweightDelay?: number
   autoLightweightMode?: 'core' | 'tray'

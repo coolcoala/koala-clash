@@ -96,7 +96,6 @@ import {
   getSkippedRules
 } from '../core/factory'
 import { getInterfaces } from '../sys/interface'
-import { getCurrentSSID } from '../sys/ssid'
 import { closeTrayIcon, setDockVisible, showTrayIcon, updateTrayIcon } from '../resolve/tray'
 import { registerShortcut } from '../resolve/shortcut'
 import {
@@ -265,7 +264,6 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('openUWPTool', ipcErrorWrapper(openUWPTool))
   ipcMain.handle('setupFirewall', ipcErrorWrapper(setupFirewall))
   ipcMain.handle('getInterfaces', getInterfaces)
-  ipcMain.handle('getCurrentSSID', ipcErrorWrapper(getCurrentSSID))
   ipcMain.handle('registerShortcut', (_e, oldShortcut, newShortcut, action) =>
     ipcErrorWrapper(registerShortcut)(oldShortcut, newShortcut, action)
   )

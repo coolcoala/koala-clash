@@ -37,7 +37,6 @@ import {
   removeLegacyControledMihomoKeys
 } from '../config'
 import { app } from 'electron'
-import { startSSIDCheck } from '../sys/ssid'
 import { startNetworkDetection } from '../core/manager'
 import { GEO_KEYS, PORT_KEYS, geoSetting } from '../core/factory'
 import { initKeyManager } from '../service/manager'
@@ -144,6 +143,13 @@ async function migration(): Promise<void> {
     mihomoConfigPatch['external-controller'] = ''
   }
 
+  // Direct mode on listed Wi-Fi networks was removed. The direct mode it switched to would stay
+  // after leaving such a network, so the rule mode it switched back to is restored.
+  const { pauseSSID } = appConfig as { pauseSSID?: string[] }
+  if (pauseSSID?.length && mihomoConfig.mode === 'direct') {
+    mihomoConfigPatch.mode = 'rule'
+  }
+
   if (Object.keys(mihomoConfigPatch).length > 0) {
     await patchControledMihomoConfig(mihomoConfigPatch)
   }
@@ -199,7 +205,8 @@ async function migration(): Promise<void> {
     'delayTestTimeout',
     'connectionInterval',
     'displayIcon',
-    'displayAppName'
+    'displayAppName',
+    'pauseSSID'
   ]
   for (const key of legacyAppKeys) {
     if (key in appConfig) (appConfigPatch as Record<string, unknown>)[key] = undefined
@@ -308,8 +315,7 @@ export async function init(): Promise<void> {
   } = appConfig
   const writeSysProxy = proxyMode && sysProxy.enable
 
-  // The SSID check may switch the mode to direct, which the core reads from the config at start
-  const initTasks: Promise<void>[] = [startSSIDCheck()]
+  const initTasks: Promise<void>[] = []
 
   if (networkDetection) {
     initTasks.push(startNetworkDetection())

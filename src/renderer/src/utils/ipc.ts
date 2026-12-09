@@ -423,10 +423,6 @@ export async function getInterfaces(): Promise<Record<string, NetworkInterfaceIn
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getInterfaces'))
 }
 
-export async function getCurrentSSID(): Promise<string | undefined> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getCurrentSSID'))
-}
-
 export async function setTitleBarOverlay(overlay: TitleBarOverlayOptions): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('setTitleBarOverlay', overlay))
 }

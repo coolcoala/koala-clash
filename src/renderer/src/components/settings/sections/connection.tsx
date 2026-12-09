@@ -1,7 +1,6 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { Trans, useTranslation } from 'react-i18next'
-import useSWR from 'swr'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Spinner } from '@renderer/components/ui/spinner'
@@ -10,7 +9,6 @@ import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { platform } from '@renderer/utils/init'
 import {
-  getCurrentSSID,
   mihomoHotReloadConfig,
   openUWPTool,
   restartCore,
@@ -81,7 +79,6 @@ const ConnectionSection: React.FC = () => {
     onlyActiveDevice = false,
     setSystemDns = true,
     corePermissionMode = 'elevated',
-    pauseSSID = [],
     networkDetection = false,
     networkDetectionInterval = 10,
     networkDetectionBypass = ['VMware', 'vEthernet']
@@ -99,9 +96,6 @@ const ConnectionSection: React.FC = () => {
   const { tun, 'mixed-port': mixedPort = 0 } = controledMihomoConfig || {}
   const proxyBlocked = sysProxy.enable && sysProxy.mode === 'manual' && mixedPort == 0
 
-  const { data: currentSSID } = useSWR('getCurrentSSID', () =>
-    getCurrentSSID().catch(() => undefined)
-  )
   const [pacOpen, setPacOpen] = useState(false)
   const [firewallBusy, setFirewallBusy] = useState(false)
 
@@ -180,23 +174,6 @@ const ConnectionSection: React.FC = () => {
               ]}
             />
           }
-        />
-        <ListRow
-          id="pause-ssid"
-          label={t('settings.connection.directOnWifi')}
-          items={pauseSSID}
-          onSave={(list) => patchAppConfig({ pauseSSID: list })}
-          dialog={{
-            title: t('settings.connection.directOnWifiTitle'),
-            placeholder: t('settings.connection.ssidPlaceholder'),
-            extraActions: (list, setList) =>
-              currentSSID &&
-              !list.includes(currentSSID) && (
-                <Button size="sm" variant="ghost" onClick={() => setList([...list, currentSSID])}>
-                  {t('settings.connection.addCurrentSsid', { ssid: currentSSID })}
-                </Button>
-              )
-          }}
         />
         <SwitchRow
           id="network-detection"
