@@ -54,13 +54,14 @@ jobs:
             arch: arm64
             format: pacman
 
-          # macos-latest (macOS 26) breaks electron-builder keychain setup
-          - os: macos-15
-            arch: x64
+          # macos-latest (macOS 26) breaks electron-builder keychain setup.
+          # One job for both Macs: macos-15 is an arm64 runner and cross-builds x64,
+          # each extra macOS job waits hours for a free runner
           - os: macos-15
             arch: arm64
+            cross_arch: x64
 
-    name: Build ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
+    name: Build ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.cross_arch && format('+{0}', matrix.cross_arch) || '' }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
 
     steps:
       - name: Checkout
@@ -134,6 +135,12 @@ jobs:
             pnpm build:linux ${{ matrix.format }} --${{ matrix.arch }}
           else
             pnpm build:mac --${{ matrix.arch }}
+            # extra/ holds one arch's core and service: fetch the other arch's, then package it alone
+            if [[ -n "${{ matrix.cross_arch }}" ]]; then
+              pnpm prepare --${{ matrix.cross_arch }}
+              npm_config_arch=${{ matrix.cross_arch }} npm_config_target_arch=${{ matrix.cross_arch }} \
+                pnpm exec electron-builder --publish never --mac --${{ matrix.cross_arch }}
+            fi
           fi
 
       - name: Add Portable Flag
@@ -152,7 +159,7 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
+          name: ${{ matrix.os }}-${{ matrix.arch }}${{ matrix.cross_arch && format('+{0}', matrix.cross_arch) || '' }}${{ matrix.format && '-' || '' }}${{ matrix.format || '' }}
           path: |
             dist/[Kk]oala?[Cc]lash*
             !dist/*.plist
