@@ -17,7 +17,19 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy
 } from '@dnd-kit/sortable'
-import { Code, Info, List, Plus, PowerOff, Trash2, TriangleAlert, Undo2, X } from 'lucide-react'
+import { RadioGroup } from 'radix-ui'
+import {
+  Code,
+  Info,
+  List,
+  Plus,
+  PowerOff,
+  Search,
+  Trash2,
+  TriangleAlert,
+  Undo2,
+  X
+} from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import BasePage from '@renderer/components/base/base-page'
 import ConfirmModal from '@renderer/components/base/base-confirm'
@@ -25,7 +37,6 @@ import { BaseEditor } from '@renderer/components/base/base-editor-lazy'
 import ConnectionsEmpty from '@renderer/components/connections/connections-empty'
 import { Button } from '@renderer/components/ui/button'
 import { Spinner } from '@renderer/components/ui/spinner'
-import { Switch } from '@renderer/components/ui/switch'
 import {
   InputGroup,
   InputGroupAddon,
@@ -54,8 +65,44 @@ import { RuleTargetLabel } from './rule-item'
 import RuleEditRow, { editRowGrid } from './rule-edit-row'
 import RulePanel from './rule-panel'
 import { useRuleText } from './use-rule-text'
+import { useScrollbarWidth } from './use-scrollbar-width'
 
 const keyOf = (item: OrderedRule): string => (item.own ? item.rule.id : `p:${item.rule.index}`)
+
+// «Все / Мои» on one track, the selected one lifted; 4px inset for Windows at 125%/175%
+const ScopeSwitch: React.FC<{
+  own: boolean
+  onChange: (own: boolean) => void
+  total: number
+  ownCount: number
+}> = ({ own, onChange, total, ownCount }) => {
+  const { t } = useTranslation()
+  const item = (value: 'all' | 'own', label: string, count: number): React.JSX.Element => (
+    <RadioGroup.Item
+      value={value}
+      className={cn(
+        'inline-flex h-6 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none',
+        'hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
+        'data-[state=checked]:bg-accent data-[state=checked]:text-foreground data-[state=checked]:shadow-sm data-[state=checked]:ring-1 data-[state=checked]:ring-stroke'
+      )}
+    >
+      {label}
+      <span className="font-normal text-muted-foreground tabular-nums">{count}</span>
+    </RadioGroup.Item>
+  )
+  return (
+    <RadioGroup.Root
+      value={own ? 'own' : 'all'}
+      onValueChange={(v) => onChange(v === 'own')}
+      orientation="horizontal"
+      aria-label={t('pages.rules.editor.scope')}
+      className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-stroke bg-card/50 p-1 backdrop-blur-xl"
+    >
+      {item('all', t('pages.rules.editor.all'), total)}
+      {item('own', t('pages.rules.editor.own'), ownCount)}
+    </RadioGroup.Root>
+  )
+}
 
 // The rules page while a profile's rules are edited: the list in the order the core checks it,
 // own rules draggable and editable in the side panel, profile rules only switched off.
@@ -75,6 +122,7 @@ const RulesEditor: React.FC = () => {
   const [reveal, setReveal] = useState<string | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [scrollerRef, scrollbar] = useScrollbarWidth()
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -97,7 +145,10 @@ const RulesEditor: React.FC = () => {
             ? t('pages.rules.editor.paramSrc')
             : p
       )
-      return { ...text, condition: [text.condition, ...params].join(' · ') }
+      return {
+        ...text,
+        condition: [text.condition, ...params].join(t('pages.rules.detailSeparator'))
+      }
     }
     return orderRules(data)
       .filter((x) => x.own || x.rule.index !== match?.index)
@@ -304,17 +355,26 @@ const RulesEditor: React.FC = () => {
                 : t('pages.rules.editor.yamlEditor')}
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            className="app-nodrag"
-            onClick={() => (dirty ? setConfirmDiscard(true) : leave())}
-          >
-            {t('common.cancel')}
-          </Button>
-          <Button size="sm" className="app-nodrag" disabled={!dirty || saving} onClick={save}>
-            {t('common.save')}
-          </Button>
+          {/* nothing to save: one way out; with edits: cancel or save */}
+          {dirty ? (
+            <>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="app-nodrag"
+                onClick={() => setConfirmDiscard(true)}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button size="sm" className="app-nodrag" disabled={saving} onClick={save}>
+                {t('common.save')}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="outline" className="app-nodrag" onClick={leave}>
+              {t('common.close')}
+            </Button>
+          )}
         </>
       }
     >
@@ -375,8 +435,11 @@ const RulesEditor: React.FC = () => {
         />
       ) : (
         <>
-          <div className="flex shrink-0 items-center gap-3 px-2 pb-2">
-            <InputGroup className="h-8 max-w-64 flex-1">
+          <div className="flex shrink-0 items-center gap-2 px-2 pb-2">
+            <InputGroup className="h-8 max-w-60 flex-1">
+              <InputGroupAddon>
+                <Search className="size-4 text-muted-foreground" />
+              </InputGroupAddon>
               <InputGroupInput
                 className="h-8 text-sm"
                 value={query}
@@ -397,11 +460,12 @@ const RulesEditor: React.FC = () => {
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
-            <label className="flex cursor-pointer items-center gap-2 text-sm whitespace-nowrap">
-              <Switch size="sm" checked={onlyOwn} onCheckedChange={setOnlyOwn} />
-              {t('pages.rules.editor.onlyOwn')}
-              <span className="text-muted-foreground tabular-nums">{data.own.length}</span>
-            </label>
+            <ScopeSwitch
+              own={onlyOwn}
+              onChange={setOnlyOwn}
+              total={items.length + (match ? 1 : 0)}
+              ownCount={data.own.length}
+            />
             <Button size="sm" variant="outline" className="ml-auto" onClick={() => setPanel({})}>
               <Plus />
               {t('pages.rules.editor.add')}
@@ -409,7 +473,10 @@ const RulesEditor: React.FC = () => {
           </div>
           <div className="mx-2 mb-2 flex min-h-0 flex-1 gap-2">
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl">
-              <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+              <div
+                ref={scrollerRef}
+                className="custom-scrollbar min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]"
+              >
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
@@ -471,6 +538,8 @@ const RulesEditor: React.FC = () => {
               {match && !onlyOwn && (
                 <div
                   title={t('pages.rules.everythingElseHint')}
+                  // the list's scrollbar is beside the rows, not beside this row
+                  style={{ paddingRight: `calc(0.75rem + ${scrollbar}px)` }}
                   className={cn(
                     editRowGrid,
                     'h-11 shrink-0 border-t border-stroke bg-card/40 px-3'
@@ -479,6 +548,7 @@ const RulesEditor: React.FC = () => {
                   <span />
                   <span className="text-sm font-medium">{t('pages.rules.everythingElse')}</span>
                   <RuleTargetLabel
+                    end
                     kind={ruleText({ ...match, size: -1 }).kind}
                     label={ruleText({ ...match, size: -1 }).target}
                   />

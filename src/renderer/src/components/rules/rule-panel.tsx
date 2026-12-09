@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@renderer/components/ui/select'
-import { Segmented } from '@renderer/components/settings/ui'
+import { RadioGroup } from 'radix-ui'
 import { checkRuleValue, ruleDefinition, ruleDefinitions } from '@renderer/utils/rule-definitions'
 import { normalizeRuleType, ruleTarget, ruleTypeKey } from '@renderer/utils/rule-text'
 import type { OwnRule, RuleFields } from '@renderer/utils/rule-overrides'
@@ -36,6 +36,41 @@ interface Props {
 const typeKeyForPicker = (type: string): string | undefined =>
   normalizeRuleType(type) === 'geoip' ? 'geoipCountry' : ruleTypeKey(type, '')
 
+type RouteKind = 'proxy' | 'direct' | 'reject'
+
+// Options on one shared track, stretched to the panel's width. Like the settings Segmented,
+// with a 4px inset so Windows at 125%/175% draws it evenly.
+function PanelSegmented<T extends string>(props: {
+  value: T
+  onChange: (v: T) => void
+  options: { value: T; label: string }[]
+  ariaLabel: string
+}): React.JSX.Element {
+  return (
+    <RadioGroup.Root
+      value={props.value}
+      onValueChange={(v) => props.onChange(v as T)}
+      orientation="horizontal"
+      aria-label={props.ariaLabel}
+      className="flex h-8 gap-1 rounded-lg border border-stroke bg-card/50 p-1 backdrop-blur-xl"
+    >
+      {props.options.map((o) => (
+        <RadioGroup.Item
+          key={o.value}
+          value={o.value}
+          className={cn(
+            'inline-flex h-full min-w-0 flex-auto cursor-pointer items-center justify-center rounded-md border border-transparent px-2 text-xs font-medium whitespace-nowrap text-muted-foreground outline-none transition-colors duration-200 hover:text-foreground motion-reduce:transition-none',
+            'focus-visible:ring-2 focus-visible:ring-ring/60',
+            'data-[state=checked]:border-stroke-power-on/50 data-[state=checked]:bg-gradient-to-br data-[state=checked]:from-gradient-start-power-on/15 data-[state=checked]:to-gradient-end-power-on/15 data-[state=checked]:text-foreground data-[state=checked]:shadow-sm'
+          )}
+        >
+          <span className="truncate">{o.label}</span>
+        </RadioGroup.Item>
+      ))}
+    </RadioGroup.Root>
+  )
+}
+
 const hintKeys: Record<string, string> = {
   'DOMAIN-SUFFIX': 'hintDomainSuffix',
   DOMAIN: 'hintDomain',
@@ -54,10 +89,27 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
   const [value, setValue] = useState<RuleFields>({
     type: rule?.type ?? 'DOMAIN-SUFFIX',
     payload: rule?.payload ?? '',
-    proxy: rule?.proxy ?? targets[0] ?? 'DIRECT',
+    proxy: rule?.proxy ?? targets.find((p) => ruleTarget(p) === 'proxy') ?? 'DIRECT',
     params: rule?.params ?? []
   })
   const [place, setPlace] = useState<RulePlace>('start')
+  // the group to go back to after «Напрямую» or «Блокировать» was tried
+  const [group, setGroup] = useState(
+    rule && ruleTarget(rule.proxy) === 'proxy'
+      ? rule.proxy
+      : targets.find((p) => ruleTarget(p) === 'proxy')
+  )
+  const kind = ruleTarget(value.proxy)
+  const setKind = (next: RouteKind): void => {
+    if (next === 'direct') setValue({ ...value, proxy: 'DIRECT' })
+    // a rule that drops silently (REJECT-DROP) stays that way
+    else if (next === 'reject')
+      setValue({
+        ...value,
+        proxy: rule?.proxy.toUpperCase() === 'REJECT-DROP' ? rule.proxy : 'REJECT'
+      })
+    else setValue({ ...value, proxy: group ?? '' })
+  }
   const [touched, setTouched] = useState(false)
   const [more, setMore] = useState((rule?.params.length ?? 0) > 0)
   const def = ruleDefinition(value.type)
@@ -85,16 +137,16 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
       : undefined
 
   // what the core would refuse in this rule: the group, or the rule set
-  const problem = ruleProblem(
-    [value.type, check.value || value.payload, value.proxy].join(','),
-    scope
-  )
+  // no group picked yet (the profile has none) is not a missing group
+  const problem = value.proxy
+    ? ruleProblem([value.type, check.value || value.payload, value.proxy].join(','), scope)
+    : undefined
   const targetMissing = problem?.kind === 'target'
   const ruleSetMissing = problem?.kind === 'ruleSet'
-  // a valid target the list does not offer (REJECT-DROP, PASS) stays selectable
-  const options = [...new Set([...targets, ...(targetMissing ? [] : [value.proxy])])].filter(
-    (p) => p !== 'DIRECT' && p !== 'REJECT'
-  )
+  // groups and single servers; a valid target the profile does not list (PASS) stays selectable
+  const options = [
+    ...new Set([...targets, ...(targetMissing || !value.proxy ? [] : [value.proxy])])
+  ].filter((p) => ruleTarget(p) === 'proxy')
   const targetItem = (proxy: string, text: string): React.JSX.Element => (
     <SelectItem key={proxy} value={proxy} className="flag-emoji">
       <RuleTargetLabel kind={ruleTarget(proxy)} label={text} />
@@ -113,7 +165,7 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
   return (
     <aside
       aria-label={editing ? t('pages.rules.editor.rule') : t('pages.rules.editor.newRule')}
-      className="flex w-68 shrink-0 flex-col overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl"
+      className="flex w-72 shrink-0 flex-col overflow-hidden rounded-xl border border-stroke bg-card/50 shadow-sm backdrop-blur-xl"
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
       <div className="flex items-center gap-2 px-3 pt-2.5 pb-1">
@@ -136,7 +188,7 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
         onSubmit={(e) => {
           e.preventDefault()
           setTouched(true)
-          if (check.error) return
+          if (check.error || !value.proxy) return
           onSubmit(
             {
               ...value,
@@ -214,40 +266,47 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
 
         <div className="flex flex-col gap-1.5">
           <span className={fieldLabel}>{t('pages.rules.editor.target')}</span>
-          <Select value={value.proxy} onValueChange={(proxy) => setValue({ ...value, proxy })}>
-            <SelectTrigger
-              className={cn('w-full', targetMissing && 'border-warning/60')}
-              aria-label={t('pages.rules.editor.target')}
-            >
-              <SelectValue>
-                {targetMissing ? (
-                  <span className="flag-emoji flex min-w-0 items-center gap-1.5">
-                    <TriangleAlert className="size-4 shrink-0 text-warning" />
-                    <span className="truncate line-through decoration-warning/70">
-                      {value.proxy}
-                    </span>
-                  </span>
-                ) : (
-                  <RuleTargetLabel
-                    kind={ruleTarget(value.proxy)}
-                    label={
-                      value.proxy === 'DIRECT'
-                        ? t('pages.rules.direct')
-                        : value.proxy === 'REJECT'
-                          ? t('pages.rules.editor.block')
-                          : value.proxy
-                    }
-                  />
-                )}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {options.map((p) => targetItem(p, p))}
-              {options.length > 0 && <SelectSeparator />}
-              {targetItem('DIRECT', t('pages.rules.direct'))}
-              {targetItem('REJECT', t('pages.rules.editor.block'))}
-            </SelectContent>
-          </Select>
+          <PanelSegmented<RouteKind>
+            ariaLabel={t('pages.rules.editor.target')}
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'proxy', label: t('pages.rules.editor.proxy') },
+              { value: 'direct', label: t('pages.rules.direct') },
+              { value: 'reject', label: t('pages.rules.editor.block') }
+            ]}
+          />
+          {kind === 'proxy' &&
+            (options.length > 0 ? (
+              <Select
+                value={value.proxy || undefined}
+                onValueChange={(proxy) => {
+                  setValue({ ...value, proxy })
+                  setGroup(proxy)
+                }}
+              >
+                <SelectTrigger
+                  className={cn('w-full', targetMissing && 'border-warning/60')}
+                  aria-label={t('pages.rules.editor.group')}
+                >
+                  <SelectValue placeholder={t('pages.rules.editor.chooseGroup')}>
+                    {targetMissing ? (
+                      <span className="flag-emoji flex min-w-0 items-center gap-1.5">
+                        <TriangleAlert className="size-4 shrink-0 text-warning" />
+                        <span className="truncate line-through decoration-warning/70">
+                          {value.proxy}
+                        </span>
+                      </span>
+                    ) : value.proxy ? (
+                      <RuleTargetLabel kind="proxy" label={value.proxy} />
+                    ) : undefined}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>{options.map((p) => targetItem(p, p))}</SelectContent>
+              </Select>
+            ) : (
+              <p className="text-xs text-muted-foreground">{t('pages.rules.editor.noGroups')}</p>
+            ))}
           {targetMissing && (
             <p className="text-xs text-warning">
               {t('pages.rules.editor.groupMissing', { name: problem.name })}
@@ -258,7 +317,7 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
         {!editing && (
           <div className="flex flex-col gap-1.5">
             <span className={fieldLabel}>{t('pages.rules.editor.where')}</span>
-            <Segmented<RulePlace>
+            <PanelSegmented<RulePlace>
               ariaLabel={t('pages.rules.editor.where')}
               value={place}
               onChange={setPlace}
@@ -267,11 +326,12 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
                 { value: 'end', label: t('pages.rules.editor.end') }
               ]}
             />
-            <span className="text-xs text-muted-foreground">
-              {place === 'end'
-                ? t('pages.rules.editor.whereEndHint')
-                : t('pages.rules.editor.whereHint')}
-            </span>
+            {/* «at the end» still means above the catch-all row */}
+            {place === 'end' && (
+              <span className="text-xs text-muted-foreground">
+                {t('pages.rules.editor.whereEndHint')}
+              </span>
+            )}
           </div>
         )}
 

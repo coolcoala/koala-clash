@@ -1,6 +1,7 @@
 import BasePage from '@renderer/components/base/base-page'
-import RuleItem, { RuleTargetLabel } from '@renderer/components/rules/rule-item'
+import RuleItem, { RuleTargetLabel, ruleColumns } from '@renderer/components/rules/rule-item'
 import { useRuleText } from '@renderer/components/rules/use-rule-text'
+import { useScrollbarWidth } from '@renderer/components/rules/use-scrollbar-width'
 import RulesEditor from '@renderer/components/rules/rules-editor'
 import ConnectionsEmpty from '@renderer/components/connections/connections-empty'
 import { Virtuoso } from 'react-virtuoso'
@@ -20,6 +21,7 @@ import { useSkippedRules } from '@renderer/hooks/use-skipped-rules'
 import { includesIgnoreCase } from '@renderer/utils/includes'
 import { isMatchRule } from '@renderer/utils/rule-text'
 import { useTranslation } from 'react-i18next'
+import { cn } from '@renderer/lib/utils'
 import { useNavigate } from 'react-router-dom'
 import { Database, ListX, Pencil, SearchX, TriangleAlert, X } from 'lucide-react'
 
@@ -37,6 +39,7 @@ const RulesView: React.FC = () => {
   const openDraft = useRulesDraftStore((s) => s.open)
   const skipped = useSkippedRules()
   const [filter, setFilter] = useState('')
+  const [scrollerRef, scrollbar] = useScrollbarWidth()
   const navigate = useNavigate()
 
   const items = useMemo(
@@ -165,7 +168,8 @@ const RulesView: React.FC = () => {
           <div className="min-h-0 flex-1">
             {shown.length > 0 ? (
               <Virtuoso
-                className="custom-scrollbar"
+                className="custom-scrollbar [scrollbar-gutter:stable]"
+                scrollerRef={(el) => scrollerRef(el instanceof HTMLElement ? el : null)}
                 data={shown}
                 computeItemKey={(_, item) => item.pos}
                 itemContent={(i, item) => (
@@ -179,10 +183,17 @@ const RulesView: React.FC = () => {
           {fallback && (
             <div
               title={t('pages.rules.everythingElseHint')}
-              className="flex h-11 shrink-0 items-center gap-3 border-t border-stroke bg-card/40 px-3"
+              // the list's scrollbar is beside the rows, not beside this row
+              style={{ paddingRight: `calc(0.75rem + ${scrollbar}px)` }}
+              className={cn(
+                'grid h-11 shrink-0 items-center gap-x-3 border-t border-stroke bg-card/40 px-3',
+                ruleColumns
+              )}
             >
-              <span className="flex-1 text-sm font-medium">{t('pages.rules.everythingElse')}</span>
-              <RuleTargetLabel kind={fallback.text.kind} label={fallback.text.target} />
+              <span className="truncate text-sm font-medium">
+                {t('pages.rules.everythingElse')}
+              </span>
+              <RuleTargetLabel end kind={fallback.text.kind} label={fallback.text.target} />
             </div>
           )}
         </div>

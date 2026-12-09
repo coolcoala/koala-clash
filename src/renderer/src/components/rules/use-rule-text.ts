@@ -85,7 +85,7 @@ export const useRuleText = (): ((rule: ControllerRulesDetail) => RuleText) => {
 
       return {
         value,
-        condition: size ? `${label} · ${size}` : label,
+        condition: size ? `${label}${t('pages.rules.detailSeparator')}${size}` : label,
         target:
           kind === 'direct'
             ? t('pages.rules.direct')
