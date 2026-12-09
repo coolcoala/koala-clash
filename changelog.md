@@ -1,3 +1,10 @@
+## 1.7.0
+
+- redesigned pages: settings, rules, modal edit & add profile
+- service mode enabled by default
+- new headers
+- new bugs
+
 ## 1.6.1
 
 - bugfixes
