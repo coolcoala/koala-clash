@@ -364,20 +364,23 @@ const TrayMenuApp: React.FC = () => {
             </div>
           </div>
           {/* The mode is a setting, not the state: a neutral thumb, so the only green up here is
-              the connection. Icons only, as in the collapsed sidebar of the main window */}
+              the connection. Icons only, as in the collapsed sidebar of the main window.
+              The thumb shares the first button's grid cell, so it has the very same box. Sizes
+              inside are multiples of 4px, whole device pixels at 125%, 150% and 175%: with a 2px
+              inset Windows at 125% drew the thumb 3px from the top and 2px from the bottom */}
           {globalModeAllowed && mode && mode !== 'direct' && profiles.length > 0 && (
             <div
               role="radiogroup"
-              className="relative grid shrink-0 grid-cols-2 rounded-lg border border-stroke bg-foreground/5 p-0.5"
+              className="grid shrink-0 grid-cols-2 rounded-lg border border-stroke bg-foreground/5 p-1"
             >
               <span
                 aria-hidden
                 className={cn(
-                  'absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-md border border-stroke bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none',
+                  'col-start-1 row-start-1 rounded-sm border border-stroke bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none',
                   mode === 'global' && 'translate-x-full'
                 )}
               />
-              {modes.map(({ value, icon: Icon, label }) => (
+              {modes.map(({ value, icon: Icon, label }, i) => (
                 <button
                   key={value}
                   type="button"
@@ -387,7 +390,8 @@ const TrayMenuApp: React.FC = () => {
                   title={label}
                   onClick={() => onChangeMode(value)}
                   className={cn(
-                    'relative flex h-7 w-9 cursor-pointer items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    'relative row-start-1 flex h-6 w-8 cursor-pointer items-center justify-center rounded-sm transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                    i === 0 ? 'col-start-1' : 'col-start-2',
                     mode === value
                       ? 'text-foreground'
                       : 'text-muted-foreground hover:text-foreground'

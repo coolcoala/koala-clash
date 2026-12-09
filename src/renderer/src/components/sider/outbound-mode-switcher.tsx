@@ -45,29 +45,53 @@ const OutboundModeSwitcher: React.FC = () => {
     { value: 'global' as const, icon: Globe, label: t('common.global') }
   ]
 
+  // Same look as the tray menu's switcher: a neutral thumb slides under the picked mode, so the
+  // only green in the window is the connection. Expanded, each tile has the icon above the label:
+  // side by side «По правилам» did not fit on one line
   return (
     <div
+      role="radiogroup"
+      aria-label={t('settings.shortcuts.groups.proxyMode')}
       className={cn(
-        'flex items-center rounded-lg border border-stroke bg-card/50 backdrop-blur-xl p-0.75 transition-opacity duration-150',
-        iconOnly ? 'flex-col gap-1' : 'w-full gap-1',
+        // 4px, not 3: whole device pixels at 125% and 175% Windows scaling too, so the thumb
+        // sits as far from the top as from the bottom
+        'grid rounded-lg border border-stroke bg-foreground/5 p-1 transition-opacity duration-150',
+        iconOnly ? 'grid-rows-2' : 'w-full grid-cols-2',
         fading ? 'opacity-0' : 'opacity-100'
       )}
     >
-      {modes.map(({ value, icon: Icon, label }) => (
+      {/* Shares the first button's grid cell, so it has the very same box. A new one for each
+          layout: otherwise it would slide across when the layout turns */}
+      <span
+        key={iconOnly ? 'column' : 'row'}
+        aria-hidden
+        className={cn(
+          'col-start-1 row-start-1 rounded-md border border-stroke bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:transition-none',
+          mode === 'global' && (iconOnly ? 'translate-y-full' : 'translate-x-full')
+        )}
+      />
+      {modes.map(({ value, icon: Icon, label }, i) => (
         <Tooltip key={value}>
           <TooltipTrigger asChild>
             <button
+              type="button"
+              role="radio"
+              aria-checked={mode === value}
+              aria-label={iconOnly ? label : undefined}
               onClick={() => setMode(value)}
               className={cn(
-                'flex items-center justify-center rounded-md font-medium transition-colors',
-                iconOnly ? 'size-8' : 'h-7 flex-1 gap-1.5 px-2 text-xs',
-                mode === value
-                  ? 'bg-gradient-to-br from-gradient-start-power-on/15 to-gradient-end-power-on/15 border border-stroke-power-on/50 text-foreground shadow-sm'
-                  : 'border border-transparent text-muted-foreground hover:text-foreground'
+                'relative flex min-w-0 cursor-pointer items-center justify-center rounded-md font-medium transition-colors outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                iconOnly
+                  ? cn('col-start-1 size-8', i === 0 ? 'row-start-1' : 'row-start-2')
+                  : cn(
+                      'row-start-1 h-10 flex-col gap-1 px-1 text-xs leading-none',
+                      i === 0 ? 'col-start-1' : 'col-start-2'
+                    ),
+                mode === value ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'
               )}
             >
-              <Icon className={cn('shrink-0', iconOnly ? 'size-4' : 'size-3.5')} />
-              {!iconOnly && <span>{label}</span>}
+              <Icon className="size-4 shrink-0" aria-hidden />
+              {!iconOnly && <span className="max-w-full truncate">{label}</span>}
             </button>
           </TooltipTrigger>
           <TooltipContent side="right" hidden={!iconOnly || isMobile}>
