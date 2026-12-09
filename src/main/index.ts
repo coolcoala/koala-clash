@@ -54,6 +54,8 @@ function logWindowEvent(message: string): void {
 let pendingDeepLink: string | null = null
 let isCreatingWindow = false
 let windowShown = false
+// Set while the main window has not been shown yet: call it right before showing the window
+let restoreMainWindowState: (() => void) | null = null
 let createWindowPromiseResolve: (() => void) | null = null
 let createWindowPromise: Promise<void> | null = null
 
@@ -214,6 +216,7 @@ function showWindow(): number {
     if (mainWindow.isMinimized()) {
       mainWindow.restore()
     } else if (!mainWindow.isVisible()) {
+      restoreMainWindowState?.()
       mainWindow.show()
     }
     mainWindow.focusOnWebView()
@@ -545,7 +548,15 @@ export async function createWindow(appConfig?: AppConfig): Promise<void> {
         sandbox: false
       }
     })
-    mainWindowState.manage(mainWindow)
+    // manage() maximizes the window if it was saved maximized, and maximize() also shows a hidden
+    // window, which defeats silent start: the state is restored and tracked from the first show
+    const win = mainWindow
+    let windowStateRestored = false
+    restoreMainWindowState = (): void => {
+      restoreMainWindowState = null
+      windowStateRestored = true
+      mainWindowState.manage(win)
+    }
     if (process.platform === 'darwin' && !useWindowFrame) {
       mainWindow.setWindowButtonVisibility(false)
     }
@@ -559,6 +570,7 @@ export async function createWindow(appConfig?: AppConfig): Promise<void> {
           clearTimeout(quitTimeout)
         }
         windowShown = true
+        restoreMainWindowState?.()
         mainWindow?.show()
         mainWindow?.focusOnWebView()
       } else {
@@ -621,6 +633,8 @@ export async function createWindow(appConfig?: AppConfig): Promise<void> {
 
     // saveState writes the file synchronously, and move fires continuously while dragging
     const saveWindowState = debounce((): void => {
+      // Until the first show the file still holds the state to restore, maximized or not
+      if (!windowStateRestored) return
       if (mainWindow && !mainWindow.isDestroyed()) mainWindowState.saveState(mainWindow)
     }, 500)
 
@@ -635,6 +649,7 @@ export async function createWindow(appConfig?: AppConfig): Promise<void> {
 
     mainWindow.on('closed', () => {
       mainWindow = null
+      restoreMainWindowState = null
       // A destroyed page never gets to unsubscribe, and a new window starts on the home page
       setMihomoConnectionsWanted(false).catch(() => {})
     })
@@ -694,12 +709,14 @@ export async function showMainWindow(): Promise<void> {
   }
   if (mainWindow) {
     windowShown = true
+    restoreMainWindowState?.()
     mainWindow.show()
     mainWindow.focusOnWebView()
   } else {
     await createWindow()
     if (mainWindow !== null) {
       windowShown = true
+      restoreMainWindowState?.()
       ;(mainWindow as BrowserWindow).show()
       ;(mainWindow as BrowserWindow).focusOnWebView()
     }
