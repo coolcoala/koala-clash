@@ -1,14 +1,6 @@
 ; The service the app ships in resources\files; its other names are in src/main/utils/dirs.ts
 !define KOALA_SERVICE_NAME "KoalaClashService"
 
-!macro customHeader
-  ; -WX turns an unused variable into an error, and the uninstaller never reads this one
-  !ifndef BUILD_UNINSTALLER
-    ; Set by customInit, read by customInstall
-    Var koalaServiceWasRunning
-  !endif
-!macroend
-
 !macro customInit
   ; --- Migration from old Koala Clash (Tauri) app ---
 
@@ -60,15 +52,10 @@
   Pop $R8
   Pop $R9
 
-  ; The service and the core it runs hold their files open. `net stop` waits for both to exit and
-  ; succeeds only for a service that was running.
-  StrCpy $koalaServiceWasRunning "false"
+  ; The service and the core it runs hold their files open; `net stop` waits for both to exit
   nsExec::ExecToStack '"$SYSDIR\net.exe" stop ${KOALA_SERVICE_NAME}'
   Pop $R8
   Pop $R9
-  ${If} $R8 == 0
-    StrCpy $koalaServiceWasRunning "true"
-  ${EndIf}
 !macroend
 
 !macro customInstall
@@ -81,11 +68,18 @@
   no_migration_file:
   SetShellVarContext all
 
-  ; A stopped service forgets its core, the app starts the core again once it runs
-  ${If} $koalaServiceWasRunning == "true"
+  ; The core runs through the service by default: installed here, started again after an update.
+  ; The app binds it to its user on first start. A stopped service forgets its core, the app
+  ; starts the core again once it runs.
+  nsExec::ExecToStack '"$SYSDIR\sc.exe" query ${KOALA_SERVICE_NAME}'
+  Pop $R8
+  Pop $R9
+  ${If} $R8 == 0
     nsExec::ExecToLog '"$SYSDIR\net.exe" start ${KOALA_SERVICE_NAME}'
-    Pop $R8
+  ${Else}
+    nsExec::ExecToLog '"$INSTDIR\resources\files\koala-clash-service.exe" service install'
   ${EndIf}
+  Pop $R8
 !macroend
 
 !macro customUnInstall

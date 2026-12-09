@@ -558,6 +558,7 @@ export default {
       taskScheduler: 'Task Scheduler',
       elevated: 'Elevated',
       serviceShort: 'Service',
+      servicePortable: 'Not in the portable version',
       serviceMode: 'System service',
       task: 'Scheduled task',
       taskHint: 'Needed for TUN without UAC prompts',

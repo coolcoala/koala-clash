@@ -20,6 +20,9 @@ export async function declineElevation(): Promise<void> {
   await patchAppConfig({ elevationDeclined: true, mainSwitchMode: 'sysproxy' })
 }
 
+// ERROR_CANCELLED: the UAC prompt was dismissed. Its message is localized, the code is not.
+const UAC_CANCELLED = 1223
+
 let isAdminCached: boolean | null = null
 
 export async function isRunningAsAdmin(): Promise<boolean> {
@@ -65,12 +68,14 @@ export async function execWithElevation(command: string, args: string[]): Promis
             '-ExecutionPolicy',
             'Bypass',
             '-Command',
-            `& { $p = Start-Process -FilePath '${command}' -ArgumentList @(${psArgs}) -Verb RunAs -WindowStyle Hidden -PassThru -Wait; exit $p.ExitCode }`
+            `& { try { $p = Start-Process -FilePath '${command}' -ArgumentList @(${psArgs}) -Verb RunAs -WindowStyle Hidden -PassThru -Wait } catch { if ($_.Exception.NativeErrorCode -eq ${UAC_CANCELLED} -or $_.Exception.InnerException.NativeErrorCode -eq ${UAC_CANCELLED}) { exit ${UAC_CANCELLED} }; throw }; exit $p.ExitCode }`
           ],
           { timeout: 30000 }
         )
       }
     } catch (error) {
+      // Recognised as a dismissed prompt by the callers, as on macOS
+      if ((error as { code?: unknown }).code === UAC_CANCELLED) throw new Error('User canceled')
       throw new Error(
         t('error.windowsElevationFailed', {
           error: error instanceof Error ? error.message : String(error)

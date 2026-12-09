@@ -138,13 +138,14 @@ export const getCoreStatus = async (): Promise<Record<string, unknown>> => {
   return await instance.get('/core')
 }
 
-// What the service needs to run the core; it adds the controller and its own post-up hook
+export type ServiceCore = 'mihomo' | 'mihomo-alpha'
+
+// What the service needs to run the core. It finds the binary by name, adds the controller and its
+// own post-up hook, and writes the core's output to its own log directory.
 export interface ServiceCoreLaunchProfile {
-  core_path: string
+  core: ServiceCore
   args: string[]
   cpu_priority?: string
-  log_path?: string
-  save_logs?: boolean
   max_log_file_size_mb?: number
 }
 
@@ -161,6 +162,31 @@ export const startCore = async (
 export const stopCore = async (): Promise<Record<string, unknown>> => {
   const instance = getServiceAxios()
   return await instance.post('/core/stop')
+}
+
+// Cores the service can run: bundled with the app, or downloaded by the service
+export const getInstalledCores = async (): Promise<
+  Partial<Record<ServiceCore, { version: string; source: 'bundled' | 'downloaded' }>>
+> => {
+  const instance = getServiceAxios()
+  return await instance.get('/core/installed')
+}
+
+// The service fetches the newest release of the core into its own directory; the next start of
+// the core uses it. proxyPort is the core's mixed port, to reach GitHub through.
+export const updateCore = async (
+  core: ServiceCore,
+  proxyPort: number
+): Promise<{ core: ServiceCore; version: string; updated: boolean }> => {
+  const instance = getServiceAxios()
+  return await instance.post('/core/update', { core, proxy_port: proxyPort }, { timeout: 600000 })
+}
+
+// The service runs the installer the app downloaded, once its SHA-256 matches the latest
+// release's sha256sums.txt, and starts the app again afterwards
+export const installAppUpdate = async (file: string, proxyPort: number): Promise<void> => {
+  const instance = getServiceAxios()
+  return await instance.post('/app/update', { file, proxy_port: proxyPort }, { timeout: 300000 })
 }
 
 export type ServiceCoreEventType =

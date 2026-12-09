@@ -30,6 +30,7 @@ import {
   initService,
   installService,
   installedCores,
+  isPortable,
   manualGrantCorePermition,
   mihomoApplyLogLevel,
   mihomoUpgrade,
@@ -100,6 +101,7 @@ const CoreSection: React.FC = () => {
         ? checkElevateTask()
         : checkCorePermission().then((r) => r[core as 'mihomo' | 'mihomo-alpha'])
   )
+  const { data: portable } = useSWR('isPortable', isPortable)
   const { data: service, mutate: mutateService } = useSWR('serviceStatus', () =>
     serviceStatus().catch(() => undefined)
   )
@@ -345,7 +347,12 @@ const CoreSection: React.FC = () => {
                   value: 'elevated',
                   label: isWin ? t('settings.core.taskScheduler') : t('settings.core.elevated')
                 },
-                { value: 'service', label: t('settings.core.serviceShort') }
+                {
+                  value: 'service',
+                  label: t('settings.core.serviceShort'),
+                  disabled: portable,
+                  hint: portable ? t('settings.core.servicePortable') : undefined
+                }
               ]}
             />
           }

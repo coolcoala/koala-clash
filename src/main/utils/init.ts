@@ -2,6 +2,7 @@ import {
   appConfigPath,
   controledMihomoConfigPath,
   dataDir,
+  isPortable,
   logDir,
   mihomoTestDir,
   mihomoWorkDir,
@@ -183,6 +184,16 @@ async function migration(): Promise<void> {
       const value = geoSetting(mihomoConfig, key)
       return value !== undefined && value !== geoSetting(defaultControledMihomoConfig, key)
     })
+  }
+
+  // From 1.7.0 the core runs through the service on Windows, for everyone once. Not the portable
+  // build: the service would run a binary any user can replace.
+  if (process.platform === 'win32' && appConfig.serviceModeMigrated === undefined) {
+    appConfigPatch.serviceModeMigrated = true
+    if (!isPortable()) appConfigPatch.corePermissionMode = 'service'
+  }
+  if (isPortable() && appConfig.corePermissionMode === 'service') {
+    appConfigPatch.corePermissionMode = 'elevated'
   }
 
   // Migrate: the old sysProxy.enable toggle now maps to the new proxyMode toggle.

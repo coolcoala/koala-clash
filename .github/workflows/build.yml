@@ -173,6 +173,10 @@ jobs:
           path: bin/
           merge-multiple: true
 
+      # The service installs an update only if its SHA-256 is listed here
+      - name: Checksums
+        run: cd bin/dist && sha256sum [Kk]oala?[Cc]lash* > ../sha256sums.txt
+
       - name: Delete current release assets
         uses: 8Mi-Tech/delete-release-assets-action@main
         with:
@@ -195,6 +199,7 @@ jobs:
           body_path: bin/changelog.md
           files: |
             bin/latest.yml
+            bin/sha256sums.txt
             bin/dist/*
           prerelease: true
 
@@ -236,6 +241,10 @@ jobs:
           path: bin/
           merge-multiple: true
 
+      # The service installs an update only if its SHA-256 is listed here
+      - name: Checksums
+        run: cd bin/dist && sha256sum [Kk]oala?[Cc]lash* > ../../sha256sums.txt
+
       - name: Delete Current
         uses: 8Mi-Tech/delete-release-assets-action@main
         with:
@@ -251,6 +260,7 @@ jobs:
           body_path: changelog.md
           files: |
             latest.yml
+            sha256sums.txt
             bin/dist/*
 
       - name: Telegram Alert

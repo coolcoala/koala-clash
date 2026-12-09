@@ -115,11 +115,6 @@ export function servicePath(): string {
   return path.join(resourcesFilesDir(), `${SERVICE_BINARY}${isWin ? '.exe' : ''}`)
 }
 
-// The service writes the output of the core it runs itself, and bounds the file's size on its own
-export function serviceCoreLogPath(): string {
-  return path.join(logDir(), 'service-core.log')
-}
-
 export function appConfigPath(): string {
   return path.join(dataDir(), 'config.yaml')
 }

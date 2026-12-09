@@ -18,10 +18,11 @@ import { initShortcut } from './resolve/shortcut'
 import { execSync, spawn } from 'child_process'
 import { createElevateTaskSync, syncTaskLauncherSync } from './sys/misc'
 import { syncAutoRun } from './sys/autoRun'
+import { prepareService } from './service/setup'
 import { initProfileUpdater } from './core/profileUpdater'
 import { existsSync, writeFileSync } from 'fs'
 import { appendFile } from 'fs/promises'
-import { exePath, logPath, taskDir } from './utils/dirs'
+import { exePath, isPortable, logPath, taskDir } from './utils/dirs'
 import { showFloatingWindow } from './resolve/floatingWindow'
 import { getAppConfigSync } from './config/app'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './utils/elevation'
@@ -106,13 +107,18 @@ if (process.platform === 'win32' && !is.dev) {
   }
 }
 
+// The migration that moves installed Windows builds to the service runs later, in init()
+const serviceMode =
+  syncConfig.corePermissionMode === 'service' ||
+  (process.platform === 'win32' && !isPortable() && syncConfig.serviceModeMigrated === undefined)
+
 if (
   process.platform === 'win32' &&
   !is.dev &&
   !process.argv.includes('noadmin') &&
   !elevationDeclinedByArg &&
   !syncConfig.elevationDeclined &&
-  syncConfig.corePermissionMode !== 'service'
+  !serviceMode
 ) {
   try {
     createElevateTaskSync()
@@ -342,6 +348,10 @@ app.whenReady().then(async () => {
   }
   const { showFloatingWindow: showFloating = false, disableTray = false } = appConfig
   registerIpcMainHandlers()
+  if (!(await prepareService())) {
+    app.exit()
+    return
+  }
   syncAutoRun().catch(() => {})
 
   // Check process.argv for deep link URL (cold start on Windows/Linux)

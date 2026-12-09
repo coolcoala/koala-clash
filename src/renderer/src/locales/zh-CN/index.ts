@@ -581,6 +581,7 @@ export default {
       taskScheduler: '任务计划',
       elevated: '提权运行',
       serviceShort: '服务',
+      servicePortable: '便携版不可用',
       serviceMode: '系统服务',
       task: '任务计划',
       taskHint: '使用 TUN 时免去 UAC 弹窗',

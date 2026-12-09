@@ -162,11 +162,14 @@ export async function disableAutoRun(): Promise<void> {
   }
 }
 
-// Back from the service, the Run key would start the app without the rights its core now needs.
-// Creating the task takes admin rights, so this waits for an elevated start rather than prompting.
-// The other way round is done where the mode is switched.
+// Moves an autorun set up for the other permission mode: with the service the elevated task would
+// start the app elevated, without it the Run key would start it without the rights its core
+// needs. Changing the task takes admin rights, so this waits for an elevated start rather than
+// prompting.
 export async function syncAutoRun(): Promise<void> {
-  if (process.platform !== 'win32' || (await autoRunUnelevated())) return
-  if (!app.getLoginItemSettings().openAtLogin || !(await isRunningAsAdmin())) return
-  await enableAutoRun()
+  if (process.platform !== 'win32' || !(await isRunningAsAdmin())) return
+  const misplaced = (await autoRunUnelevated())
+    ? await taskExists()
+    : app.getLoginItemSettings().openAtLogin
+  if (misplaced) await enableAutoRun()
 }

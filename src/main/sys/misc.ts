@@ -132,6 +132,13 @@ export function createElevateTaskSync(): void {
   )
 }
 
+// Starts the app elevated through the task, passing on this run's arguments; the caller quits
+export function runElevateTaskSync(): void {
+  const args = process.argv.slice(1)
+  writeFileSync(path.join(taskDir(), 'param.txt'), args.length > 0 ? args.join(' ') : 'empty')
+  execSync('%SystemRoot%\\System32\\schtasks.exe /run /tn koala-clash-run')
+}
+
 export async function deleteElevateTask(): Promise<void> {
   try {
     execSync(`%SystemRoot%\\System32\\schtasks.exe /delete /tn "koala-clash-run" /f`)

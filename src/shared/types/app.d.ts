@@ -20,6 +20,8 @@ type PingDisplay = 'ping' | 'indicator'
 interface AppConfig {
   core: 'mihomo' | 'mihomo-alpha'
   corePermissionMode?: 'elevated' | 'service'
+  // Set once 1.7.0 has moved Windows to the service, so a user can switch back for good
+  serviceModeMigrated?: boolean
   elevationDeclined?: boolean
   serviceAuthKey?: string
   proxyDisplayOrder: 'default' | 'delay' | 'name'

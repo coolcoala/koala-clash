@@ -13,7 +13,6 @@ import {
   mihomoUnfixedProxy,
   mihomoUpdateProxyProviders,
   mihomoUpdateRuleProviders,
-  mihomoUpgrade,
   mihomoUpgradeUI,
   mihomoUpgradeGeo,
   mihomoHotReloadConfig,
@@ -58,7 +57,10 @@ import {
   startNetworkDetection,
   stopNetworkDetection,
   revokeCorePermission,
-  checkCorePermission
+  checkCorePermission,
+  upgradeCore,
+  downloadAlpha,
+  listInstalledCores
 } from '../core/manager'
 import { getCoreState } from '../core/status'
 import { triggerSysProxy } from '../sys/sysproxy'
@@ -84,8 +86,6 @@ import {
   testServiceConnection,
   restartService
 } from '../service/manager'
-import { installedCores } from './dirs'
-import { downloadAlphaCore } from '../core/alphaCore'
 import {
   getRuntimeConfig,
   getRuntimeConfigStr,
@@ -120,7 +120,7 @@ import {
 } from '../resolve/theme'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './elevation'
 import { safeSend } from './safeSend'
-import { logDir } from './dirs'
+import { isPortable, logDir } from './dirs'
 import path from 'path'
 import v8 from 'v8'
 import { getIconDataURL, getImageDataURL } from './icon'
@@ -185,7 +185,7 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('mihomoUnfixedProxy', (_e, group) => ipcErrorWrapper(mihomoUnfixedProxy)(group))
   ipcMain.handle('mihomoUpgradeGeo', ipcErrorWrapper(mihomoUpgradeGeo))
   ipcMain.handle('mihomoUpgradeUI', ipcErrorWrapper(mihomoUpgradeUI))
-  ipcMain.handle('mihomoUpgrade', ipcErrorWrapper(mihomoUpgrade))
+  ipcMain.handle('mihomoUpgrade', ipcErrorWrapper(upgradeCore))
   ipcMain.handle('mihomoHotReloadConfig', ipcErrorWrapper(mihomoHotReloadConfig))
   ipcMain.handle('mihomoApplyLogLevel', ipcErrorWrapper(mihomoApplyLogLevel))
   ipcMain.handle('mihomoProxyDelay', (_e, proxy, url, provider) =>
@@ -253,8 +253,8 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('startService', () => ipcErrorWrapper(startService)())
   ipcMain.handle('restartService', () => ipcErrorWrapper(restartService)())
   ipcMain.handle('stopService', () => ipcErrorWrapper(stopService)())
-  ipcMain.handle('installedCores', () => installedCores())
-  ipcMain.handle('downloadAlphaCore', () => ipcErrorWrapper(downloadAlphaCore)())
+  ipcMain.handle('installedCores', ipcErrorWrapper(listInstalledCores))
+  ipcMain.handle('downloadAlphaCore', () => ipcErrorWrapper(downloadAlpha)())
   ipcMain.handle('getFilePath', (_e, ext) => getFilePath(ext))
   ipcMain.handle('readTextFile', (_e, filePath) => ipcErrorWrapper(readTextFile)(filePath))
   ipcMain.handle('getRuntimeConfigStr', ipcErrorWrapper(getRuntimeConfigStr))
@@ -271,6 +271,7 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('cancelUpdate', ipcErrorWrapper(cancelUpdate))
   ipcMain.handle('getVersion', () => app.getVersion())
   ipcMain.handle('platform', () => process.platform)
+  ipcMain.handle('isPortable', () => isPortable())
   ipcMain.handle('openUWPTool', ipcErrorWrapper(openUWPTool))
   ipcMain.handle('setupFirewall', ipcErrorWrapper(setupFirewall))
   ipcMain.handle('getInterfaces', getInterfaces)

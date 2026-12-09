@@ -1,4 +1,4 @@
-import { SERVICE_NAME, servicePath } from '../utils/dirs'
+import { SERVICE_NAME, isPortable, servicePath } from '../utils/dirs'
 import { execWithElevation } from '../utils/elevation'
 import { t } from '../utils/i18n'
 import { KeyManager } from './key'
@@ -139,7 +139,13 @@ async function waitForServiceReady(timeoutMs = 15000): Promise<void> {
   throw lastError
 }
 
+// Registered on a binary in the portable folder, the service would run whatever a user put there
+function refusePortable(): void {
+  if (isPortable()) throw new Error(t('error.servicePortable'))
+}
+
 export async function initService(): Promise<void> {
+  refusePortable()
   // The key is kept across inits, so a running core's controller stays reachable
   const currentKeyManager = await initKeyManager()
 
@@ -167,6 +173,7 @@ export async function initService(): Promise<void> {
 }
 
 export async function installService(): Promise<void> {
+  refusePortable()
   const execPath = servicePath()
 
   try {

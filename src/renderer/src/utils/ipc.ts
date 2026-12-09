@@ -349,6 +349,10 @@ export async function stopService(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('stopService'))
 }
 
+export async function isPortable(): Promise<boolean> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('isPortable'))
+}
+
 export async function installedCores(): Promise<AppConfig['core'][]> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('installedCores'))
 }

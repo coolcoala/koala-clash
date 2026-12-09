@@ -8,8 +8,7 @@ import {
   mihomoProfileWorkDir,
   mihomoTestDir,
   mihomoWorkConfigPath,
-  mihomoWorkDir,
-  serviceCoreLogPath
+  mihomoWorkDir
 } from '../utils/dirs'
 import { generateProfile, getRuntimeConfig } from './factory'
 import {
@@ -28,7 +27,8 @@ import {
   stopMihomoTraffic,
   stopMihomoLogs,
   applyLogLevel,
-  setControllerViaService
+  setControllerViaService,
+  mihomoUpgrade
 } from './mihomoApi'
 import { readFile, rm, writeFile } from 'fs/promises'
 import { promisify } from 'util'
@@ -47,12 +47,16 @@ import {
   test as testService,
   isServiceConnectionError,
   isServiceUnavailableError,
+  getInstalledCores as getServiceInstalledCores,
+  updateCore as updateServiceCore,
+  type ServiceCore,
   type ServiceCoreEvent
 } from '../service/api'
 import { serviceStatus } from '../service/manager'
 import { t } from '../utils/i18n'
 import { RotatingLog } from '../utils/logs'
 import { CoreError, getCoreState, reportCoreError, setCoreStatus } from './status'
+import { downloadAlphaCore } from './alphaCore'
 import { defaultTunConfig } from '../utils/template'
 
 const ctlParam = process.platform === 'win32' ? '-ext-ctl-pipe' : '-ext-ctl-unix'
@@ -179,29 +183,38 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   } = await getAppConfig()
   const { current } = await getProfileConfig()
 
-  // Older configs may name the removed system core or an alpha core this build left out
-  if (core !== 'mihomo' && !installedCores().includes(core)) {
-    await patchAppConfig({ core: 'mihomo' })
-    return launchCore(detached)
-  }
-  const corePath = mihomoCorePath(core)
-  // An antivirus quarantining the binary leaves no other trace
-  if (!existsSync(corePath)) {
-    throw new CoreError('binary-missing', `${corePath}: ENOENT`)
-  }
-
   // A detached core outlives the app, which the service does on its own for the core it runs
   const wantService = corePermissionMode === 'service' && !detached
   const viaService = wantService && (await serviceAvailable())
   if (wantService && !viaService) {
     await runWithoutService()
   }
+
+  // The service finds its cores itself, an alpha one possibly only in its own directory
+  let corePath = mihomoCorePath(core)
+  if (!viaService) {
+    // Older configs may name the removed system core or an alpha core this build left out
+    if (core !== 'mihomo' && !installedCores().includes(core)) {
+      if (!wantService) {
+        await patchAppConfig({ core: 'mihomo' })
+        return launchCore(detached)
+      }
+      // The service's alpha core is out of reach until it is back
+      corePath = mihomoCorePath('mihomo')
+    }
+    // An antivirus quarantining the binary leaves no other trace
+    if (!existsSync(corePath)) {
+      throw new CoreError('binary-missing', `${corePath}: ENOENT`)
+    }
+  }
   const { tun } = await getControledMihomoConfig()
 
   const { logLevel } = await generateProfile().catch((e) => {
     throw new CoreError('config-invalid', e)
   })
-  await checkProfile()
+  // Checked by a local binary of the core; one only the service has reports errors as it starts
+  const testCorePath = viaService ? mihomoCorePath(core) : corePath
+  if (existsSync(testCorePath)) await checkProfile(testCorePath)
   await stopCore()
   if (tun?.enable && autoSetDNSMode !== 'none') {
     try {
@@ -214,7 +227,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   }
   const workDir = diffWorkDir ? mihomoProfileWorkDir(current) : mihomoWorkDir()
   if (viaService) {
-    return launchServiceCore(corePath, workDir, logLevel, mihomoCpuPriority)
+    return launchServiceCore(core, workDir, logLevel, mihomoCpuPriority)
   }
   // The post-up command writes it relative to the core's working directory
   const readyFile = path.join(workDir, CORE_READY_FILE)
@@ -437,7 +450,7 @@ async function runWithoutService(): Promise<void> {
 }
 
 async function launchServiceCore(
-  corePath: string,
+  core: ServiceCore,
   workDir: string,
   logLevel: LogLevel,
   cpuPriority: Priority
@@ -451,12 +464,10 @@ async function launchServiceCore(
     })
     // Returns once the core has applied the whole config, providers included
     await startServiceCore({
-      core_path: corePath,
+      core,
       // The service adds the controller and its own post-up hook
       args: ['-d', workDir],
       cpu_priority: process.platform === 'win32' ? cpuPriority : undefined,
-      log_path: serviceCoreLogPath(),
-      save_logs: true,
       max_log_file_size_mb: 20
     })
   } catch (error) {
@@ -722,6 +733,49 @@ export async function restartCore(): Promise<void> {
   await runCore(() => stopCore())
 }
 
+// The core's mixed port, which updates reach GitHub through
+async function updateProxyPort(): Promise<number> {
+  return (await getRuntimeConfig())?.['mixed-port'] ?? 0
+}
+
+// With the service, it fetches the core into a directory only it can write to, and the core is
+// restarted on it. Otherwise mihomo replaces its own binary.
+export async function upgradeCore(): Promise<void> {
+  if (!serviceCore) {
+    await mihomoUpgrade()
+    return
+  }
+  const { core = 'mihomo' } = await getAppConfig()
+  const { updated } = await updateServiceCore(core, await updateProxyPort())
+  if (!updated) throw new Error('already using latest version')
+  await restartCore()
+}
+
+// Into the service's directory when the core runs with it, else into the app's data directory
+export async function downloadAlpha(): Promise<void> {
+  const { corePermissionMode = 'elevated' } = await getAppConfig()
+  if (corePermissionMode === 'service') {
+    try {
+      await updateServiceCore('mihomo-alpha', await updateProxyPort())
+      return
+    } catch (error) {
+      if (!isServiceUnavailableError(error)) throw error
+    }
+  }
+  await downloadAlphaCore()
+}
+
+// Those the app has, and with the service also those it downloaded itself
+export async function listInstalledCores(): Promise<AppConfig['core'][]> {
+  const local = installedCores()
+  const { corePermissionMode = 'elevated' } = await getAppConfig()
+  if (corePermissionMode !== 'service') return local
+  const remote = await getServiceInstalledCores().catch(() => ({}))
+  return (['mihomo', 'mihomo-alpha'] as const).filter(
+    (core) => local.includes(core) || core in remote
+  )
+}
+
 export async function keepCoreAlive(): Promise<void> {
   // The service keeps running the core it started
   if (serviceCore) return
@@ -740,16 +794,19 @@ export async function quitWithoutCore(): Promise<void> {
   app.exit()
 }
 
-async function checkProfile(): Promise<void> {
+async function checkProfile(corePath?: string): Promise<void> {
   const { diffWorkDir = false } = await getAppConfig()
   const { current } = await getProfileConfig()
-  await testConfigFile(diffWorkDir ? mihomoWorkConfigPath(current) : mihomoWorkConfigPath('work'))
+  await testConfigFile(
+    diffWorkDir ? mihomoWorkConfigPath(current) : mihomoWorkConfigPath('work'),
+    corePath
+  )
 }
 
 // Throws a 'config-invalid' CoreError with mihomo's reasons when it rejects the config
-export async function testConfigFile(configPath: string): Promise<void> {
+export async function testConfigFile(configPath: string, testCorePath?: string): Promise<void> {
   const { core = 'mihomo' } = await getAppConfig()
-  const corePath = mihomoCorePath(core)
+  const corePath = testCorePath ?? mihomoCorePath(core)
   const execFilePromise = promisify(execFile)
   const env = {
     PATH: process.env.PATH

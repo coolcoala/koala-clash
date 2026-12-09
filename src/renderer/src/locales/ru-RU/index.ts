@@ -566,6 +566,7 @@ export default {
       taskScheduler: 'Планировщик',
       elevated: 'С правами',
       serviceShort: 'Служба',
+      servicePortable: 'Недоступно в портативной версии',
       serviceMode: 'Системная служба',
       task: 'Задача в планировщике',
       taskHint: 'Нужна для TUN без запроса UAC',

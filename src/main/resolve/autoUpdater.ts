@@ -2,7 +2,7 @@ import axios, { AxiosRequestConfig, CancelTokenSource } from 'axios'
 import { parseYaml } from '../utils/yaml'
 import { app, shell } from 'electron'
 import { getRuntimeConfig } from '../core/factory'
-import { dataDir, exeDir, exePath, isPortable, resourcesFilesDir } from '../utils/dirs'
+import { dataDir, exeDir, exePath, isPortable, logPath, resourcesFilesDir } from '../utils/dirs'
 import { copyFile, rm, writeFile, readFile } from 'fs/promises'
 import path from 'path'
 import { existsSync } from 'fs'
@@ -12,6 +12,8 @@ import { createHash } from 'crypto'
 import { setNotQuitDialog, mainWindow } from '..'
 import { disableSysProxy } from '../sys/sysproxy'
 import { t } from '../utils/i18n'
+import { getAppConfig } from '../config'
+import { installAppUpdate } from '../service/api'
 
 let downloadCancelToken: CancelTokenSource | null = null
 
@@ -131,6 +133,11 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
     mainWindow?.setProgressBar(-1)
 
     disableSysProxy(false)
+    if (await installThroughService(path.join(dataDir(), file), mixedPort)) {
+      setNotQuitDialog()
+      app.quit()
+      return
+    }
     if (file.endsWith('.exe')) {
       spawn(path.join(dataDir(), file), ['/S', '--force-run'], {
         detached: true,
@@ -193,5 +200,23 @@ export async function cancelUpdate(): Promise<void> {
   if (downloadCancelToken) {
     downloadCancelToken.cancel(t('error.userCancelledDownload'))
     downloadCancelToken = null
+  }
+}
+
+// With the service the installer runs without a prompt, and the service starts the app again
+// once it is done. Not for the portable build, which unpacks over itself. Falls back to the
+// installer's own prompt when the service is not there or will not run it.
+async function installThroughService(installer: string, mixedPort: number): Promise<boolean> {
+  const { corePermissionMode = 'elevated' } = await getAppConfig()
+  if (corePermissionMode !== 'service' || isPortable()) return false
+  if (process.platform !== 'win32' && process.platform !== 'darwin') return false
+  try {
+    await installAppUpdate(installer, mixedPort)
+    return true
+  } catch (e) {
+    await writeFile(logPath(), `[Updater]: install through the service failed, ${e}\n`, {
+      flag: 'a'
+    }).catch(() => {})
+    return false
   }
 }
