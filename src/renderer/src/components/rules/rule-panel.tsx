@@ -21,6 +21,7 @@ import { normalizeRuleType, ruleTarget, ruleTypeKey } from '@renderer/utils/rule
 import type { OwnRule, RuleFields } from '@renderer/utils/rule-overrides'
 import { RuleScope, ruleProblem } from '../../../../shared/rule-check'
 import { RuleTargetLabel } from './rule-item'
+import ProcessInput from './process-input'
 
 export type RulePlace = 'start' | 'end'
 
@@ -75,7 +76,8 @@ const hintKeys: Record<string, string> = {
   'DOMAIN-SUFFIX': 'hintDomainSuffix',
   DOMAIN: 'hintDomain',
   'DOMAIN-KEYWORD': 'hintKeyword',
-  'PROCESS-NAME': 'hintProcessName',
+  'PROCESS-NAME': 'hintProcess',
+  'PROCESS-PATH': 'hintProcess',
   GEOIP: 'hintGeoip',
   GEOSITE: 'hintGeosite'
 }
@@ -240,6 +242,16 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
                 ))}
               </SelectContent>
             </Select>
+          ) : value.type === 'PROCESS-NAME' || value.type === 'PROCESS-PATH' ? (
+            <ProcessInput
+              id={valueId}
+              by={value.type === 'PROCESS-PATH' ? 'path' : 'name'}
+              value={value.payload}
+              placeholder={def?.example}
+              invalid={!!error}
+              onBlur={() => value.payload && setTouched(true)}
+              onChange={(payload) => setValue({ ...value, payload })}
+            />
           ) : (
             <Input
               id={valueId}
