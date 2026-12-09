@@ -99,6 +99,10 @@ interface ProfileItem {
   providerInterval?: number
   // the user picked the interval in the app, so the header no longer replaces it
   customInterval?: boolean
+  // from `profile-update-interval-lock: true`: the provider's interval applies and the user cannot change it
+  intervalLocked?: boolean
+  // from `profile-keep-edits: false`: the user's edits of the profile last until the next update
+  discardEdits?: boolean
   home?: string
   homeName?: string
   updated?: number
@@ -112,6 +116,8 @@ interface ProfileItem {
   supportUrl?: string
   globalMode?: boolean
   expandProxyGroups?: boolean
+  // from the `extended-tray-menu` header; sets `useCustomTrayMenu` like expandProxyGroups above
+  extendedTrayMenu?: boolean
   // from the `ping-display` header; while set it replaces the app setting of the same name
   pingDisplay?: PingDisplay
   customCss?: string

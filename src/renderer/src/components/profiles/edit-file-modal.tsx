@@ -4,6 +4,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle
@@ -23,12 +24,14 @@ import { useTranslation } from 'react-i18next'
 
 interface Props {
   id: string
+  // the provider does not let the edits survive updates
+  discardEdits?: boolean
   onClose: () => void
 }
 
 const EditFileModal: React.FC<Props> = (props) => {
   const { t } = useTranslation()
-  const { id, onClose } = props
+  const { id, discardEdits, onClose } = props
   const [currData, setCurrData] = useState('')
   const [originalData, setOriginalData] = useState('')
   // The subscription as downloaded, which the user's saved edits are measured against
@@ -124,6 +127,9 @@ const EditFileModal: React.FC<Props> = (props) => {
       >
         <DialogHeader className="app-drag pb-0">
           <DialogTitle>{t('profile.editSubscription')}</DialogTitle>
+          {discardEdits && (
+            <DialogDescription>{t('profile.editsDiscardedOnUpdate')}</DialogDescription>
+          )}
         </DialogHeader>
         <div className="flex-1 min-h-0">
           <BaseEditor

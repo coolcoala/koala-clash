@@ -92,7 +92,7 @@ async function switchCurrentProfile(id: string): Promise<void> {
     throw e
   }
   await enforceGlobalModeRestriction(id)
-  await applyProfileExpandProxyGroups(id)
+  await applyProfileAppSettings(id)
   const profile = await getProfileItem(id)
   await patchAppConfig({ customTheme: profile?.customCss || 'default.css' })
   mainWindow?.webContents.send('appConfigUpdated')
@@ -158,7 +158,7 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
       await switchCurrentProfile(newItem.id)
     } else if (config.current === newItem.id) {
       await enforceGlobalModeRestriction(newItem.id)
-      await applyProfileExpandProxyGroups(newItem.id)
+      await applyProfileAppSettings(newItem.id)
       await patchAppConfig({ customTheme: newItem.customCss || 'default.css' })
       mainWindow?.webContents.send('appConfigUpdated')
     }
@@ -180,14 +180,21 @@ export class ProfileEditsDroppedError extends Error {
   }
 }
 
-// The `expand-proxy-groups` header lets a subscription force the corresponding app setting on
-// (or explicitly off). Profiles without the header leave the user's own choice untouched.
-async function applyProfileExpandProxyGroups(id: string): Promise<void> {
+// The `expand-proxy-groups` and `extended-tray-menu` headers let a subscription force the
+// corresponding app setting on (or explicitly off). Profiles without them leave the user's own
+// choice untouched.
+async function applyProfileAppSettings(id: string): Promise<void> {
   const profile = await getProfileItem(id)
-  if (profile?.expandProxyGroups === undefined) return
-  const { expandProxyGroups } = await getAppConfig()
-  if (expandProxyGroups === profile.expandProxyGroups) return
-  await patchAppConfig({ expandProxyGroups: profile.expandProxyGroups })
+  if (!profile) return
+  const { expandProxyGroups, useCustomTrayMenu = false } = await getAppConfig()
+  const patch: Partial<AppConfig> = {}
+  if (profile.expandProxyGroups !== undefined && profile.expandProxyGroups !== expandProxyGroups) {
+    patch.expandProxyGroups = profile.expandProxyGroups
+  }
+  if (profile.extendedTrayMenu !== undefined && profile.extendedTrayMenu !== useCustomTrayMenu) {
+    patch.useCustomTrayMenu = profile.extendedTrayMenu
+  }
+  if (Object.keys(patch).length) await patchAppConfig(patch)
 }
 
 // `circle` is the Android name for `indicator`. An unknown value counts as no header, so the
@@ -199,6 +206,20 @@ function parsePingDisplay(value: string): PingDisplay | undefined {
     case 'indicator':
     case 'circle':
       return 'indicator'
+    default:
+      return undefined
+  }
+}
+
+// `true`/`1` or `false`/`0`; any other value counts as no header
+function parseHeaderFlag(value: unknown): boolean | undefined {
+  switch (String(value).trim().toLowerCase()) {
+    case 'true':
+    case '1':
+      return true
+    case 'false':
+    case '0':
+      return false
     default:
       return undefined
   }
@@ -397,6 +418,15 @@ export async function createProfile(
         const minutes = parseInt(headers[intervalKey]) * 60
         if (minutes > 0) {
           newItem.providerInterval = minutes
+          const intervalLockKey = Object.keys(headers).find((k) =>
+            k.toLowerCase().endsWith('profile-update-interval-lock')
+          )
+          if (intervalLockKey && parseHeaderFlag(headers[intervalLockKey]) === true) {
+            // the user's own interval, manual updates included, gives way to the provider's
+            newItem.intervalLocked = true
+            newItem.customInterval = undefined
+            newItem.autoUpdate = true
+          }
           // the provider's interval applies until the user picks their own
           if (!newItem.customInterval) newItem.interval = minutes
         }
@@ -437,11 +467,23 @@ export async function createProfile(
       if (expandProxyGroupsKey) {
         newItem.expandProxyGroups = String(headers[expandProxyGroupsKey]).toLowerCase() !== 'false'
       }
+      const extendedTrayMenuKey = Object.keys(headers).find((k) =>
+        k.toLowerCase().endsWith('extended-tray-menu')
+      )
+      if (extendedTrayMenuKey) {
+        newItem.extendedTrayMenu = parseHeaderFlag(headers[extendedTrayMenuKey])
+      }
       const pingDisplayKey = Object.keys(headers).find((k) =>
         k.toLowerCase().endsWith('ping-display')
       )
       if (pingDisplayKey) {
         newItem.pingDisplay = parsePingDisplay(String(headers[pingDisplayKey]))
+      }
+      const keepEditsKey = Object.keys(headers).find((k) =>
+        k.toLowerCase().endsWith('profile-keep-edits')
+      )
+      if (keepEditsKey && parseHeaderFlag(headers[keepEditsKey]) === false) {
+        newItem.discardEdits = true
       }
       const announceKey = Object.keys(headers).find((k) =>
         k.toLowerCase().endsWith('announce')
@@ -476,7 +518,7 @@ export async function createProfile(
       } else {
         verifyProfileStr(data)
       }
-      editsDropped = !(await saveDownloadedProfile(id, data))
+      editsDropped = !(await saveDownloadedProfile(id, data, !newItem.discardEdits))
       break
     }
     case 'local': {
@@ -600,10 +642,15 @@ function parseProfileMap(content: string): Record<string, unknown> | undefined {
   }
 }
 
-// Saves a newly downloaded subscription with the user's edits laid over it. Returns false when they
-// had to be left out
-async function saveDownloadedProfile(id: string, data: string): Promise<boolean> {
+// Saves a newly downloaded subscription with the user's edits laid over it, or without them when
+// the provider does not let them survive updates. Returns false when they had to be left out
+async function saveDownloadedProfile(
+  id: string,
+  data: string,
+  keepEdits: boolean
+): Promise<boolean> {
   await writeFile(profileBasePath(id), data, 'utf-8')
+  if (!keepEdits) await writeProfilePatch(id, [])
   const patch = await readProfilePatch(id)
   const profile = parseProfileMap(data)
   if (!patch.length || !profile || Object.keys(profile).length === 0) {

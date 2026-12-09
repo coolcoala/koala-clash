@@ -754,6 +754,9 @@ export default {
     resetEditsDescription:
       "The profile goes back to the subscription's version and your edits are deleted.",
     editedLocally: 'Edited by you: your edits are kept when the subscription updates',
+    editedUntilUpdate: 'Edited by you: your edits are reset when the subscription updates',
+    editsDiscardedOnUpdate:
+      'Your edits are reset when the subscription updates, as set by your provider',
     customUA: 'User agent',
     useProxyUpdate: 'Update via proxy',
     updatedAt: 'Updated {{time}}',
@@ -768,6 +771,7 @@ export default {
     useProxyUpdateHint: "If the subscription server can't be reached without VPN",
     providerSuggests: 'Your provider suggests {{interval}}',
     providerSuggestsRestore: 'Your provider suggests {{interval}} · <goto>Restore</goto>',
+    providerLocksInterval: 'Set by your provider',
     saveAndUpdate: 'Save and update',
     or: 'or',
     configFile: 'Configuration file',

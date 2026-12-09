@@ -48,9 +48,17 @@ interface Props {
   providerInterval?: number
   // a value that is no preset (set by an older version) stays as one more stop
   extra?: number
+  // the provider does not let the user change the interval
+  locked?: boolean
 }
 
-const UpdateIntervalSlider: React.FC<Props> = ({ value, onChange, providerInterval, extra }) => {
+const UpdateIntervalSlider: React.FC<Props> = ({
+  value,
+  onChange,
+  providerInterval,
+  extra,
+  locked
+}) => {
   const { t } = useTranslation()
   const stops = [
     0,
@@ -80,8 +88,9 @@ const UpdateIntervalSlider: React.FC<Props> = ({ value, onChange, providerInterv
           max={last}
           step={1}
           onValueChange={([i]) => onChange(stops[i])}
+          disabled={locked}
           aria-labelledby="update-interval-label"
-          className="relative flex h-5 w-full touch-none items-center select-none"
+          className="relative flex h-5 w-full touch-none items-center select-none data-disabled:opacity-50"
         >
           <Slider.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-foreground/10">
             <Slider.Range className="absolute h-full bg-gradient-to-r from-gradient-start-power-on to-gradient-end-power-on" />
@@ -99,7 +108,7 @@ const UpdateIntervalSlider: React.FC<Props> = ({ value, onChange, providerInterv
           <Slider.Thumb
             aria-labelledby="update-interval-label"
             aria-valuetext={intervalPhrase(t, value)}
-            className="z-10 block size-4 cursor-grab rounded-full border border-stroke-power-on bg-white shadow-md outline-none transition-transform focus-visible:ring-4 focus-visible:ring-ring/40 active:cursor-grabbing active:scale-110"
+            className="z-10 block size-4 cursor-grab rounded-full border border-stroke-power-on bg-white shadow-md outline-none transition-transform focus-visible:ring-4 focus-visible:ring-ring/40 active:cursor-grabbing active:scale-110 data-disabled:cursor-default data-disabled:active:scale-100"
           />
         </Slider.Root>
         <div aria-hidden className="relative h-4 text-[11px] text-muted-foreground">
@@ -123,7 +132,9 @@ const UpdateIntervalSlider: React.FC<Props> = ({ value, onChange, providerInterv
       </div>
       {!!providerInterval && (
         <p className="px-1 pt-0.5 text-[13px] text-muted-foreground">
-          {atProvider ? (
+          {locked ? (
+            t('profile.providerLocksInterval')
+          ) : atProvider ? (
             t('profile.providerSuggests', { interval: providerPhrase })
           ) : (
             <Trans

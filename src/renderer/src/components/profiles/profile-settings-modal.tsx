@@ -205,6 +205,7 @@ const ProfileSettingsModal: React.FC<Props> = (props) => {
               onChange={setFrequency}
               providerInterval={providerInterval}
               extra={item.interval}
+              locked={item.intervalLocked}
             />
           )}
 

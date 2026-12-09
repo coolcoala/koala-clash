@@ -282,6 +282,7 @@ const ProfileItem: React.FC<Props> = (props) => {
       {openFileEditor && (
         <EditFileModal
           id={info.id}
+          discardEdits={info.discardEdits}
           onClose={() => {
             setOpenFileEditor(false)
             mutateEdited()
@@ -390,7 +391,9 @@ const ProfileItem: React.FC<Props> = (props) => {
                   <TooltipTrigger asChild>
                     <Pencil className="size-3 shrink-0 text-muted-foreground" />
                   </TooltipTrigger>
-                  <TooltipContent>{t('profile.editedLocally')}</TooltipContent>
+                  <TooltipContent>
+                    {t(info.discardEdits ? 'profile.editedUntilUpdate' : 'profile.editedLocally')}
+                  </TooltipContent>
                 </Tooltip>
               )}
             </div>
