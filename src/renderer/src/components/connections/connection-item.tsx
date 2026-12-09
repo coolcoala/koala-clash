@@ -8,8 +8,6 @@ import { Trash2, X } from 'lucide-react'
 interface Props {
   index: number
   info: ControllerConnectionDetail
-  displayIcon: boolean
-  displayAppName: boolean
   /**
    * Whether the owning process should be identified on the row itself.
    * Inside a process drill-down every row belongs to the same app, so the icon
@@ -23,17 +21,14 @@ interface Props {
 
 const ConnectionItemComponent: React.FC<Props> = ({
   info,
-  displayIcon,
-  displayAppName,
   showProcess = true,
   close,
   setSelected,
   setIsDetailModalOpen
 }) => {
   const path = info.metadata.processPath || ''
-  const showIcon = displayIcon && showProcess
-  const iconUrl = useProcessIcon(path, showIcon)
-  const displayName = useProcessAppName(path, displayAppName && showProcess)
+  const iconUrl = useProcessIcon(path, showProcess)
+  const displayName = useProcessAppName(path, showProcess)
   const fallbackProcessName = useMemo(
     () => info.metadata.process || info.metadata.sourceIP,
     [info.metadata.process, info.metadata.sourceIP]
@@ -112,7 +107,7 @@ const ConnectionItemComponent: React.FC<Props> = ({
         onClick={handleCardPress}
       >
         <div className="w-full flex items-center">
-          {showIcon && (
+          {showProcess && (
             <div className="pl-3">
               {iconUrl ? (
                 <img src={iconUrl} alt="" className="size-12 shrink-0" />
@@ -125,7 +120,7 @@ const ConnectionItemComponent: React.FC<Props> = ({
               )}
             </div>
           )}
-          <div className={`flex-1 flex flex-col truncate ${showIcon ? 'pl-3' : 'pl-4'} pr-1`}>
+          <div className={`flex-1 flex flex-col truncate ${showProcess ? 'pl-3' : 'pl-4'} pr-1`}>
             <div className="flex items-center gap-2">
               <div className="flex-1 min-w-0 flex items-center gap-1.5">
                 <span className="text-sm font-medium truncate" title={primaryLabel}>
@@ -185,8 +180,6 @@ const ConnectionItem = memo(ConnectionItemComponent, (prevProps, nextProps) => {
     prevProps.info.uploadSpeed === nextProps.info.uploadSpeed &&
     prevProps.info.downloadSpeed === nextProps.info.downloadSpeed &&
     prevProps.info.isActive === nextProps.info.isActive &&
-    prevProps.displayIcon === nextProps.displayIcon &&
-    prevProps.displayAppName === nextProps.displayAppName &&
     prevProps.showProcess === nextProps.showProcess
   )
 })

@@ -9,8 +9,7 @@ interface ISysProxyConfig {
   mode?: SysProxyMode
   bypass?: string[]
   pacScript?: string
-  settingMode?: 'exec' | 'service'
-  // Only with settingMode 'service': the service restores the setting when something changes it
+  // Only while the core runs through the service: the service restores the setting when something changes it
   guard?: boolean
 }
 
@@ -25,11 +24,6 @@ interface AppConfig {
   elevationDeclined?: boolean
   serviceAuthKey?: string
   proxyDisplayOrder: 'default' | 'delay' | 'name'
-  proxyDisplayLayout: 'hidden' | 'single' | 'double'
-  groupDisplayLayout: 'hidden' | 'single' | 'double'
-  profileDisplayDate?: 'expire' | 'update'
-  envType?: ('bash' | 'cmd' | 'powershell' | 'nushell')[]
-  proxyCols: 'auto' | '1' | '2' | '3' | '4'
   connectionDirection: 'asc' | 'desc'
   connectionOrderBy: 'time' | 'upload' | 'download' | 'uploadSpeed' | 'downloadSpeed' | 'process'
   connectionListMode?: 'classic' | 'process'
@@ -38,27 +32,16 @@ interface AppConfig {
   connectionTableColumnWidths?: Record<string, number>
   connectionTableSortColumn?: string
   connectionTableSortDirection?: 'asc' | 'desc'
-  connectionInterval?: number
   spinFloatingIcon?: boolean
   disableTray?: boolean
   showFloatingWindow?: boolean
-  connectionCardStatus?: CardStatus
-  logCardStatus?: CardStatus
   pauseSSID?: string[]
-  mihomoCoreCardStatus?: CardStatus
-  profileCardStatus?: CardStatus
-  proxyCardStatus?: CardStatus
-  resourceCardStatus?: CardStatus
-  ruleCardStatus?: CardStatus
-  sysproxyCardStatus?: CardStatus
-  tunCardStatus?: CardStatus
-  homeCardStatus?: CardStatus
   autoLightweight?: boolean
   autoLightweightDelay?: number
   autoLightweightMode?: 'core' | 'tray'
-  mihomoCpuPriority?: Priority
   diffWorkDir?: boolean
-  autoSetDNSMode?: 'none' | 'exec' | 'service'
+  // macOS: while TUN is on, the system DNS points to a public server, which TUN can intercept
+  setSystemDns?: boolean
   originDNS?: string
   useWindowFrame: boolean
   proxyInTray: boolean
@@ -72,11 +55,6 @@ interface AppConfig {
   sysProxy: ISysProxyConfig
   proxyMode: boolean
   maxLogDays: number
-  userAgent?: string
-  delayTestConcurrency?: number
-  delayTestUrl?: string
-  delayTestTimeout?: number
-  encryptedPassword?: number[]
   // ports the user set in the app settings; the others follow the profile when it declares them
   customPorts?: MihomoPortKey[]
   // true when the user set the log level in the app settings; otherwise it follows the profile when it declares one
@@ -98,11 +76,8 @@ interface AppConfig {
   networkDetection?: boolean
   networkDetectionBypass?: string[]
   networkDetectionInterval?: number
-  displayIcon?: boolean
-  displayAppName?: boolean
   disableGPU: boolean
   mainSwitchMode?: 'tun' | 'sysproxy'
-  useHotReloadProfile?: boolean
 }
 
 interface ProfileConfig {

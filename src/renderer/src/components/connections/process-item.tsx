@@ -18,15 +18,13 @@ export interface ProcessGroup {
 
 interface Props {
   process: ProcessGroup
-  displayIcon: boolean
-  displayAppName: boolean
   onClick: (processPath: string) => void
 }
 
-const ProcessItemComponent: React.FC<Props> = ({ process, displayIcon, displayAppName, onClick }) => {
+const ProcessItemComponent: React.FC<Props> = ({ process, onClick }) => {
   const { t } = useTranslation()
-  const iconUrl = useProcessIcon(process.processPath, displayIcon)
-  const appName = useProcessAppName(process.processPath, displayAppName)
+  const iconUrl = useProcessIcon(process.processPath, true)
+  const appName = useProcessAppName(process.processPath, true)
 
   const uploadTraffic = useMemo(() => calcTraffic(process.totalUpload), [process.totalUpload])
   const downloadTraffic = useMemo(
@@ -66,20 +64,18 @@ const ProcessItemComponent: React.FC<Props> = ({ process, displayIcon, displayAp
         onClick={() => onClick(process.processPath)}
       >
         <div className="w-full flex items-center">
-          {displayIcon && (
-            <div className="pl-3">
-              {iconUrl ? (
-                <img src={iconUrl} className="size-12 shrink-0" />
-              ) : (
-                <div className="size-12 rounded-lg bg-muted flex items-center justify-center shrink-0">
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    {name.slice(0, 2).toUpperCase()}
-                  </span>
-                </div>
-              )}
-            </div>
-          )}
-          <div className={`flex-1 flex flex-col truncate ${displayIcon ? 'pl-3' : 'pl-4'} pr-1`}>
+          <div className="pl-3">
+            {iconUrl ? (
+              <img src={iconUrl} className="size-12 shrink-0" />
+            ) : (
+              <div className="size-12 rounded-lg bg-muted flex items-center justify-center shrink-0">
+                <span className="text-xs font-semibold text-muted-foreground">
+                  {name.slice(0, 2).toUpperCase()}
+                </span>
+              </div>
+            )}
+          </div>
+          <div className="flex-1 flex flex-col truncate pl-3 pr-1">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium truncate">{name}</span>
               <div className="flex items-center gap-1 shrink-0">
@@ -133,9 +129,7 @@ const ProcessItem = memo(ProcessItemComponent, (prevProps, nextProps) => {
     prev.totalUpload === next.totalUpload &&
     prev.totalDownload === next.totalDownload &&
     prev.totalUploadSpeed === next.totalUploadSpeed &&
-    prev.totalDownloadSpeed === next.totalDownloadSpeed &&
-    prevProps.displayIcon === nextProps.displayIcon &&
-    prevProps.displayAppName === nextProps.displayAppName
+    prev.totalDownloadSpeed === next.totalDownloadSpeed
   )
 })
 

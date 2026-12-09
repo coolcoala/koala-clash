@@ -103,15 +103,12 @@ async function applyCurrentProfile(): Promise<void> {
   await waitForCoreStart()
   // A core that is not running loads the current profile whenever it gets started
   if (getCoreState().status !== 'running') return
-  const { useHotReloadProfile = true } = await getAppConfig()
-  if (useHotReloadProfile) {
-    try {
-      await mihomoHotReloadConfig()
-      return
-    } catch (e) {
-      if (isConfigRejection(e)) throw e
-      // e.g. providers still downloading when the request timed out; a restart applies it anyway
-    }
+  try {
+    await mihomoHotReloadConfig()
+    return
+  } catch (e) {
+    if (isConfigRejection(e)) throw e
+    // e.g. providers still downloading when the request timed out; a restart applies it anyway
   }
   await restartCoreUntilUp()
 }
@@ -239,14 +236,11 @@ export async function removeProfileItem(id: string): Promise<void> {
       await rm(file, { force: true })
     }
     if (shouldRestart) {
-      const { useHotReloadProfile = false } = await getAppConfig()
-      if (useHotReloadProfile) {
-        try {
-          await mihomoHotReloadConfig()
-          return
-        } catch {
-          // fall back to restart
-        }
+      try {
+        await mihomoHotReloadConfig()
+        return
+      } catch {
+        // fall back to restart
       }
       await restartCoreUntilUp()
     }
@@ -318,7 +312,7 @@ export async function createProfile(
               proxy: { protocol: 'http', host: '127.0.0.1', port: mixedPort }
             }),
           headers: {
-            'User-Agent': newItem.ua || (await getUserAgent()),
+            'User-Agent': newItem.ua || getUserAgent(),
             'x-hwid': getHWID(),
             'x-device-os': getDeviceOS(),
             'x-ver-os': getOSVersion(),
@@ -656,14 +650,11 @@ async function writeProfileStr(id: string, content: string): Promise<void> {
   const { current } = await getProfileConfig()
   await writeFile(profilePath(id), content, 'utf-8')
   if (current === id) {
-    const { useHotReloadProfile = true } = await getAppConfig()
-    if (useHotReloadProfile) {
-      try {
-        await mihomoHotReloadConfig()
-        return
-      } catch {
-        // fall back to restart
-      }
+    try {
+      await mihomoHotReloadConfig()
+      return
+    } catch {
+      // fall back to restart
     }
     await restartCore()
   }

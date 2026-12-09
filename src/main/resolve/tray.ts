@@ -20,22 +20,11 @@ import {
   patchMihomoConfig
 } from '../core/mihomoApi'
 import { mainWindow, setNotQuitDialog, showMainWindow, triggerMainWindow } from '..'
-import {
-  app,
-  BrowserWindow,
-  clipboard,
-  ipcMain,
-  Menu,
-  nativeImage,
-  nativeTheme,
-  screen,
-  Tray
-} from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, screen, Tray } from 'electron'
 import { release } from 'os'
 import { triggerSysProxy } from '../sys/sysproxy'
 import { quitWithoutCore } from '../core/manager'
 import { mihomoHotReloadConfig } from '../core/mihomoApi'
-import { getMixedPort } from '../core/factory'
 import { floatingWindow } from './floatingWindow'
 import { is } from '@electron-toolkit/utils'
 import { join } from 'path'
@@ -516,38 +505,6 @@ ipcMain.on('customTray:close', () => {
 ipcMain.on('customTray:painted', () => {
   revealCustomTray()
 })
-
-export async function copyEnv(type: 'bash' | 'cmd' | 'powershell' | 'nushell'): Promise<void> {
-  const mixedPort = await getMixedPort()
-  const { sysProxy } = await getAppConfig()
-  const { host, bypass = [] } = sysProxy
-  switch (type) {
-    case 'bash': {
-      clipboard.writeText(
-        `export https_proxy=http://${host || '127.0.0.1'}:${mixedPort} http_proxy=http://${host || '127.0.0.1'}:${mixedPort} all_proxy=http://${host || '127.0.0.1'}:${mixedPort} no_proxy=${bypass.join(',')}`
-      )
-      break
-    }
-    case 'cmd': {
-      clipboard.writeText(
-        `set http_proxy=http://${host || '127.0.0.1'}:${mixedPort}\r\nset https_proxy=http://${host || '127.0.0.1'}:${mixedPort}\r\nset no_proxy=${bypass.join(',')}`
-      )
-      break
-    }
-    case 'powershell': {
-      clipboard.writeText(
-        `$env:HTTP_PROXY="http://${host || '127.0.0.1'}:${mixedPort}"; $env:HTTPS_PROXY="http://${host || '127.0.0.1'}:${mixedPort}"; $env:no_proxy="${bypass.join(',')}"`
-      )
-      break
-    }
-    case 'nushell': {
-      clipboard.writeText(
-        `load-env {http_proxy:"http://${host || '127.0.0.1'}:${mixedPort}", https_proxy:"http://${host || '127.0.0.1'}:${mixedPort}", no_proxy:"${bypass.join(',')}"}`
-      )
-      break
-    }
-  }
-}
 
 export async function showTrayIcon(): Promise<void> {
   if (!tray) {

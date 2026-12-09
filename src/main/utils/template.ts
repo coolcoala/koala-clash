@@ -6,21 +6,17 @@ export const defaultConfig: AppConfig = {
   proxyInTray: true,
   useCustomTrayMenu: false,
   maxLogDays: 7,
-  proxyCols: 'auto',
   connectionDirection: 'asc',
   connectionOrderBy: 'time',
-  connectionInterval: 500,
   proxyDisplayOrder: 'default',
   autoCheckUpdate: true,
   autoCloseConnection: true,
   sysProxy: { enable: true, mode: 'manual' },
   proxyMode: false,
   disableGPU: false,
-  proxyDisplayLayout: 'double',
-  groupDisplayLayout: 'double',
   autoLightweightMode: 'core',
   mainSwitchMode: 'tun',
-  useHotReloadProfile: true
+  setSystemDns: true
 }
 
 export const defaultControledMihomoConfig: Partial<MihomoConfig> = {

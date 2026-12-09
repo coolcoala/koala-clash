@@ -5,13 +5,6 @@ import useSWR from 'swr'
 import { Button } from '@renderer/components/ui/button'
 import { Input } from '@renderer/components/ui/input'
 import { Spinner } from '@renderer/components/ui/spinner'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@renderer/components/ui/select'
 import PacEditorModal from '@renderer/components/sysproxy/pac-editor-modal'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
@@ -86,7 +79,8 @@ const ConnectionSection: React.FC = () => {
     mainSwitchMode = 'tun',
     proxyMode = false,
     onlyActiveDevice = false,
-    autoSetDNSMode = 'exec',
+    setSystemDns = true,
+    corePermissionMode = 'elevated',
     pauseSSID = [],
     networkDetection = false,
     networkDetectionInterval = 10,
@@ -98,9 +92,10 @@ const ConnectionSection: React.FC = () => {
     mode: appConfig?.sysProxy?.mode ?? 'manual',
     bypass: appConfig?.sysProxy?.bypass ?? defaultBypass,
     pacScript: appConfig?.sysProxy?.pacScript ?? defaultPacScript,
-    settingMode: appConfig?.sysProxy?.settingMode ?? 'exec',
     guard: appConfig?.sysProxy?.guard ?? false
   }
+  // The proxy goes through the service while it runs the core, and only it can guard the setting
+  const viaService = corePermissionMode === 'service'
   const { tun, 'mixed-port': mixedPort = 0 } = controledMihomoConfig || {}
   const proxyBlocked = sysProxy.enable && sysProxy.mode === 'manual' && mixedPort == 0
 
@@ -256,31 +251,12 @@ const ConnectionSection: React.FC = () => {
             onChange={onTunChange}
           >
             {platform === 'darwin' && (
-              <Row
+              <SwitchRow
                 id="tun-dns"
                 label={t('settings.connection.systemDns')}
                 description={t('settings.connection.systemDnsHint')}
-                control={
-                  <Select
-                    value={autoSetDNSMode}
-                    onValueChange={(v) =>
-                      patchAppConfig({ autoSetDNSMode: v as 'none' | 'exec' | 'service' })
-                    }
-                  >
-                    <SelectTrigger
-                      size="sm"
-                      className="w-44"
-                      aria-label={t('settings.connection.systemDns')}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="none">{t('settings.connection.dnsNone')}</SelectItem>
-                      <SelectItem value="exec">{t('settings.connection.byCommand')}</SelectItem>
-                      <SelectItem value="service">{t('settings.connection.byService')}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                }
+                checked={setSystemDns}
+                onChange={(v) => patchAppConfig({ setSystemDns: v })}
               />
             )}
             {platform === 'win32' && (
@@ -401,40 +377,22 @@ const ConnectionSection: React.FC = () => {
                   />
                 }
               />
-              <Row
-                id="sysproxy-method"
-                label={t('settings.connection.howToWrite')}
-                control={
-                  <Segmented
-                    ariaLabel={t('settings.connection.howToWrite')}
-                    value={sysProxy.settingMode}
-                    onChange={(v) => patchSysProxy({ settingMode: v })}
-                    options={[
-                      { value: 'exec', label: t('settings.connection.byCommand') },
-                      { value: 'service', label: t('settings.connection.byService') }
-                    ]}
-                  />
-                }
-                nestedOpen={sysProxy.settingMode === 'service'}
-                nested={
-                  <>
-                    <SwitchRow
-                      id="sysproxy-guard"
-                      label={t('settings.connection.restoreIfChanged')}
-                      checked={sysProxy.guard}
-                      onChange={(v) => patchSysProxy({ guard: v })}
-                    />
-                    {platform === 'darwin' && (
-                      <SwitchRow
-                        id="only-active"
-                        label={t('settings.connection.onlyActiveInterface')}
-                        checked={onlyActiveDevice}
-                        onChange={(v) => patchAppConfig({ onlyActiveDevice: v })}
-                      />
-                    )}
-                  </>
-                }
-              />
+              {viaService && (
+                <SwitchRow
+                  id="sysproxy-guard"
+                  label={t('settings.connection.restoreIfChanged')}
+                  checked={sysProxy.guard}
+                  onChange={(v) => patchSysProxy({ guard: v })}
+                />
+              )}
+              {viaService && platform === 'darwin' && (
+                <SwitchRow
+                  id="only-active"
+                  label={t('settings.connection.onlyActiveInterface')}
+                  checked={onlyActiveDevice}
+                  onChange={(v) => patchAppConfig({ onlyActiveDevice: v })}
+                />
+              )}
               {platform === 'win32' && (
                 <Row
                   id="uwp"

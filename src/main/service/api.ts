@@ -145,7 +145,6 @@ export type ServiceCore = 'mihomo' | 'mihomo-alpha'
 export interface ServiceCoreLaunchProfile {
   core: ServiceCore
   args: string[]
-  cpu_priority?: string
   max_log_file_size_mb?: number
 }
 

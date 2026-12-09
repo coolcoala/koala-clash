@@ -20,7 +20,6 @@ import {
   mihomoVersion,
   mihomoConfig,
   patchMihomoConfig,
-  restartMihomoConnections,
   setMihomoConnectionsWanted
 } from '../core/mihomoApi'
 import { checkAutoRun, disableAutoRun, enableAutoRun } from '../sys/autoRun'
@@ -98,7 +97,7 @@ import {
 } from '../core/factory'
 import { getInterfaces } from '../sys/interface'
 import { getCurrentSSID } from '../sys/ssid'
-import { closeTrayIcon, copyEnv, setDockVisible, showTrayIcon, updateTrayIcon } from '../resolve/tray'
+import { closeTrayIcon, setDockVisible, showTrayIcon, updateTrayIcon } from '../resolve/tray'
 import { registerShortcut } from '../resolve/shortcut'
 import {
   closeMainWindow,
@@ -110,14 +109,7 @@ import {
   showMainWindow,
   triggerMainWindow
 } from '..'
-import {
-  applyTheme,
-  fetchThemes,
-  importThemes,
-  readTheme,
-  resolveThemes,
-  writeTheme
-} from '../resolve/theme'
+import { applyTheme } from '../resolve/theme'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './elevation'
 import { safeSend } from './safeSend'
 import { isPortable, logDir } from './dirs'
@@ -126,7 +118,6 @@ import v8 from 'v8'
 import { getIconDataURL, getImageDataURL } from './icon'
 import { closeFloatingWindow, showContextMenu, showFloatingWindow } from '../resolve/floatingWindow'
 import { getAppName } from './appName'
-import { getUserAgent } from './userAgent'
 import { setLanguage, t } from './i18n'
 import { updateApplicationMenu } from '../resolve/menu'
 
@@ -229,7 +220,6 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('removeProfileItem', (_e, id) => ipcErrorWrapper(removeProfileItem)(id))
   ipcMain.handle('restartCore', ipcErrorWrapper(restartCore))
   ipcMain.handle('getCoreState', () => getCoreState())
-  ipcMain.handle('restartMihomoConnections', ipcErrorWrapper(restartMihomoConnections))
   ipcMain.handle('setMihomoConnectionsWanted', (_e, wanted) =>
     ipcErrorWrapper(setMihomoConnectionsWanted)(wanted)
   )
@@ -289,12 +279,6 @@ export function registerIpcMainHandlers(): void {
       }
     })(overlay)
   )
-  ipcMain.handle('setAlwaysOnTop', (_e, alwaysOnTop) => {
-    mainWindow?.setAlwaysOnTop(alwaysOnTop)
-  })
-  ipcMain.handle('isAlwaysOnTop', () => {
-    return mainWindow?.isAlwaysOnTop()
-  })
   ipcMain.handle('showTrayIcon', () => ipcErrorWrapper(showTrayIcon)())
   ipcMain.handle('closeTrayIcon', () => ipcErrorWrapper(closeTrayIcon)())
   ipcMain.handle('updateTrayIcon', () => ipcErrorWrapper(updateTrayIcon)())
@@ -312,17 +296,10 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('createHeapSnapshot', () => {
     v8.writeHeapSnapshot(path.join(logDir(), `${Date.now()}.heapsnapshot`))
   })
-  ipcMain.handle('getUserAgent', () => ipcErrorWrapper(getUserAgent)())
   ipcMain.handle('getAppName', (_e, appPath) => ipcErrorWrapper(getAppName)(appPath))
   ipcMain.handle('getImageDataURL', (_e, url) => ipcErrorWrapper(getImageDataURL)(url))
   ipcMain.handle('getIconDataURL', (_e, appPath) => ipcErrorWrapper(getIconDataURL)(appPath))
-  ipcMain.handle('resolveThemes', () => ipcErrorWrapper(resolveThemes)())
-  ipcMain.handle('fetchThemes', () => ipcErrorWrapper(fetchThemes)())
-  ipcMain.handle('importThemes', (_e, file) => ipcErrorWrapper(importThemes)(file))
-  ipcMain.handle('readTheme', (_e, theme) => ipcErrorWrapper(readTheme)(theme))
-  ipcMain.handle('writeTheme', (_e, theme, css) => ipcErrorWrapper(writeTheme)(theme, css))
   ipcMain.handle('applyTheme', (_e, theme) => ipcErrorWrapper(applyTheme)(theme))
-  ipcMain.handle('copyEnv', (_e, type) => ipcErrorWrapper(copyEnv)(type))
   ipcMain.handle('alert', (_e, msg) => {
     showError('Koala Clash', msg)
   })

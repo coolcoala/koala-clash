@@ -107,7 +107,6 @@ const zhCN: LocaleTranslations = {
     serviceStartFailed: '服务启动失败：{{error}}',
     serviceStopFailed: '服务停止失败：{{error}}',
     serviceRestartFailed: '服务重启失败：{{error}}',
-    serviceMayNotInstalled: '无法通过服务设置系统代理，请在“设置 → 内核”中检查服务',
     networkResetOrTimeout: '订阅服务器无响应：{{url}}。请检查网络，或在订阅设置中开启“使用代理更新”',
     serverCertExpired: '订阅服务器的证书已过期：{{url}}',
     unableToVerifyCert: '无法验证订阅服务器的证书：{{url}}',
@@ -132,7 +131,6 @@ const zhCN: LocaleTranslations = {
     unknown: '未知错误'
   },
   ui: {
-    defaultTheme: '默认',
     blankSubscription: '空白配置',
     defaultRemoteName: '订阅',
     defaultLocalName: '本地配置'
@@ -234,8 +232,6 @@ const enUS: LocaleTranslations = {
     serviceStartFailed: "Couldn't start the service: {{error}}",
     serviceStopFailed: "Couldn't stop the service: {{error}}",
     serviceRestartFailed: "Couldn't restart the service: {{error}}",
-    serviceMayNotInstalled:
-      "Couldn't set the system proxy through the service. Check the service in Settings → Core",
     networkResetOrTimeout:
       'The subscription server didn\'t respond: {{url}}. Check your connection or turn on "Update via proxy" in the profile settings',
     serverCertExpired: "The subscription server's certificate has expired: {{url}}",
@@ -264,7 +260,6 @@ const enUS: LocaleTranslations = {
     unknown: 'Unknown error'
   },
   ui: {
-    defaultTheme: 'Default',
     blankSubscription: 'Empty profile',
     defaultRemoteName: 'Subscription',
     defaultLocalName: 'Local profile'
@@ -367,8 +362,6 @@ const ruRU: LocaleTranslations = {
     serviceStartFailed: 'Не удалось запустить службу: {{error}}',
     serviceStopFailed: 'Не удалось остановить службу: {{error}}',
     serviceRestartFailed: 'Не удалось перезапустить службу: {{error}}',
-    serviceMayNotInstalled:
-      'Не удалось настроить системный прокси через службу. Проверьте её в разделе «Настройки → Ядро»',
     networkResetOrTimeout:
       'Сервер подписки не ответил: {{url}}. Проверьте интернет или включите «Обновлять через прокси» в настройках профиля',
     serverCertExpired: 'У сервера подписки истёк сертификат: {{url}}',
@@ -397,7 +390,6 @@ const ruRU: LocaleTranslations = {
     unknown: 'Неизвестная ошибка'
   },
   ui: {
-    defaultTheme: 'По умолчанию',
     blankSubscription: 'Пустой профиль',
     defaultRemoteName: 'Подписка',
     defaultLocalName: 'Локальный профиль'

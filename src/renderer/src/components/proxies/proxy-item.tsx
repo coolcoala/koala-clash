@@ -15,7 +15,6 @@ interface Props {
     proxy: ControllerProxiesDetail | ControllerGroupDetail,
     url?: string
   ) => Promise<ControllerProxiesDelay>
-  proxyDisplayLayout: 'hidden' | 'single' | 'double'
   pingDisplay: PingDisplay
   proxy: ControllerProxiesDetail | ControllerGroupDetail
   group: ControllerMixedGroup
@@ -28,7 +27,6 @@ const ProxyItem: React.FC<Props> = React.memo((props) => {
   const { t } = useTranslation()
   const {
     mutateProxies,
-    proxyDisplayLayout,
     pingDisplay,
     group,
     proxy,
@@ -119,92 +117,45 @@ const ProxyItem: React.FC<Props> = React.memo((props) => {
       )}
     >
       <CardContent className="pl-4 pr-4 py-2">
-        <div
-          className={`flex ${proxyDisplayLayout === 'double' ? 'gap-1' : 'justify-between items-center'}`}
-        >
-          {proxyDisplayLayout === 'double' ? (
-            <>
-              <div className="flex flex-col gap-0 flex-1 min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <span className="flag-emoji text-sm truncate" title={proxy.name}>
-                    {proxy.name}
-                  </span>
-                </div>
-                <div className="text-[11px] text-muted-foreground leading-none mt-0.5">
-                  <span>{displayType}</span>
-                </div>
-              </div>
-              <div className="flex items-center justify-center gap-0.5 shrink-0">
-                {fixed && (
-                  <Button
-                    variant="ghost"
-                    title={t('proxies.unpin')}
-                    onClick={async (e) => {
-                      e.stopPropagation()
-                      await mihomoUnfixedProxy(group.name)
-                      mutateProxies()
-                    }}
-                    className="h-6 w-6 min-w-6 p-0 text-amber-500 hover:text-amber-600 opacity-60 hover:opacity-100"
-                  >
-                    <MapPin className="text-xs" />
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  title={delayTitle}
-                  disabled={showLoading}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onDelay()
-                  }}
-                  className="h-7 w-8 min-w-8 px-0 text-xs font-medium cursor-pointer"
-                >
-                  {delayIndicator}
-                </Button>
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center gap-1.5 text-ellipsis overflow-hidden whitespace-nowrap">
-                <span className="flag-emoji text-sm truncate" title={proxy.name}>
-                  {proxy.name}
-                </span>
-                {proxyDisplayLayout === 'single' && (
-                  <span className="text-muted-foreground text-xs shrink-0" title={displayType}>
-                    {displayType}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-0.5 shrink-0">
-                {fixed && (
-                  <Button
-                    variant="ghost"
-                    title={t('proxies.unpin')}
-                    onClick={async (e) => {
-                      e.stopPropagation()
-                      await mihomoUnfixedProxy(group.name)
-                      mutateProxies()
-                    }}
-                    className="h-6 w-6 min-w-6 p-0 text-amber-500 hover:text-amber-600 opacity-60 hover:opacity-100"
-                  >
-                    <MapPin className="text-xs" />
-                  </Button>
-                )}
-                <Button
-                  variant="ghost"
-                  title={delayTitle}
-                  disabled={showLoading}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onDelay()
-                  }}
-                  className="h-7 w-8 min-w-8 px-0 text-xs font-medium cursor-pointer"
-                >
-                  {delayIndicator}
-                </Button>
-              </div>
-            </>
-          )}
+        <div className="flex gap-1">
+          <div className="flex flex-col gap-0 flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="flag-emoji text-sm truncate" title={proxy.name}>
+                {proxy.name}
+              </span>
+            </div>
+            <div className="text-[11px] text-muted-foreground leading-none mt-0.5">
+              <span>{displayType}</span>
+            </div>
+          </div>
+          <div className="flex items-center justify-center gap-0.5 shrink-0">
+            {fixed && (
+              <Button
+                variant="ghost"
+                title={t('proxies.unpin')}
+                onClick={async (e) => {
+                  e.stopPropagation()
+                  await mihomoUnfixedProxy(group.name)
+                  mutateProxies()
+                }}
+                className="h-6 w-6 min-w-6 p-0 text-amber-500 hover:text-amber-600 opacity-60 hover:opacity-100"
+              >
+                <MapPin className="text-xs" />
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              title={delayTitle}
+              disabled={showLoading}
+              onClick={(e) => {
+                e.stopPropagation()
+                onDelay()
+              }}
+              className="h-7 w-8 min-w-8 px-0 text-xs font-medium cursor-pointer"
+            >
+              {delayIndicator}
+            </Button>
+          </div>
         </div>
       </CardContent>
     </Card>

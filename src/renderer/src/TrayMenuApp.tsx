@@ -88,7 +88,7 @@ const TrayMenuApp: React.FC = () => {
   const { appConfig, patchAppConfig } = useAppConfig()
   const { controledMihomoConfig, patchControledMihomoConfig, mutateControledMihomoConfig } =
     useControledMihomoConfig()
-  const { autoCloseConnection = true, delayTestConcurrency = 50 } = appConfig || {}
+  const { autoCloseConnection = true } = appConfig || {}
   const { mode } = controledMihomoConfig || {}
 
   // This window has neither the profile provider nor the core lifecycle store of the main one;
@@ -245,15 +245,10 @@ const TrayMenuApp: React.FC = () => {
     setTestingGroups((prev) => new Set(prev).add(group.name))
     setTestingProxies((prev) => new Set([...prev, ...names]))
     try {
-      await testProxiesDelay(
-        group.all,
-        group.testUrl,
-        delayTestConcurrency || 50,
-        (name, delay) => {
-          if (delay === undefined) settleTested([name])
-          else recordDelay(name, delay)
-        }
-      )
+      await testProxiesDelay(group.all, group.testUrl, (name, delay) => {
+        if (delay === undefined) settleTested([name])
+        else recordDelay(name, delay)
+      })
     } finally {
       flushDelays()
       // One fetch at the end picks up what only the core knows, such as a url-test group's choice

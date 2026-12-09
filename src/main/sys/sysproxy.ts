@@ -21,6 +21,7 @@ let guardWatchStartedAt = 0
 let lastGuardEventKey = ''
 // The service keeps guarding until told otherwise, also once the app writes the proxy itself
 let guardActive = false
+const execFilePromise = promisify(execFile)
 
 export async function triggerSysProxy(enable: boolean, onlyActiveDevice: boolean): Promise<void> {
   if (net.isOnline()) {
@@ -82,11 +83,12 @@ async function setSysProxy(onlyActiveDevice: boolean): Promise<void> {
       '<local>'
     ]
   await startPacServer()
-  const { sysProxy } = await getAppConfig()
-  const { mode, host, bypass = defaultBypass, settingMode = 'exec' } = sysProxy
+  const { sysProxy, corePermissionMode } = await getAppConfig()
+  const { mode, host, bypass = defaultBypass } = sysProxy
   const port = await getMixedPort()
-  const execFilePromise = promisify(execFile)
-  const useService = settingMode === 'service'
+  const proxyHost = host || '127.0.0.1'
+  // The service writes the proxy while it runs the core; the command is the way without it
+  const useService = corePermissionMode === 'service'
   const guard = useService && !!sysProxy.guard
   if (!useService && guardActive) {
     await disableProxy('', onlyActiveDevice).catch(() => {})
@@ -95,50 +97,42 @@ async function setSysProxy(onlyActiveDevice: boolean): Promise<void> {
 
   switch (mode || 'manual') {
     case 'auto': {
+      const pacUrl = `http://${proxyHost}:${pacPort}/pac`
       if (useService) {
         try {
-          await setPac(`http://${host || '127.0.0.1'}:${pacPort}/pac`, '', onlyActiveDevice, guard)
+          await setPac(pacUrl, '', onlyActiveDevice, guard)
+          watchGuard(guard)
+          return
         } catch {
-          throw new Error(t('error.serviceMayNotInstalled'))
+          // An unreachable service leaves the command
         }
-        watchGuard(guard)
-      } else {
-        await execFilePromise(servicePath(), [
-          'sysproxy',
-          'pac',
-          '--url',
-          `http://${host || '127.0.0.1'}:${pacPort}/pac`
-        ])
       }
+      watchGuard(false)
+      await execFilePromise(servicePath(), ['sysproxy', 'pac', '--url', pacUrl])
       break
     }
 
     case 'manual': {
-      if (port != 0) {
-        if (useService) {
-          try {
-            await setProxy(
-              `${host || '127.0.0.1'}:${port}`,
-              bypass.join(','),
-              '',
-              onlyActiveDevice,
-              guard
-            )
-          } catch {
-            throw new Error(t('error.serviceMayNotInstalled'))
-          }
+      if (port == 0) break
+      const server = `${proxyHost}:${port}`
+      if (useService) {
+        try {
+          await setProxy(server, bypass.join(','), '', onlyActiveDevice, guard)
           watchGuard(guard)
-        } else {
-          await execFilePromise(servicePath(), [
-            'sysproxy',
-            'proxy',
-            '--server',
-            `${host || '127.0.0.1'}:${port}`,
-            '--bypass',
-            process.platform === 'win32' ? bypass.join(';') : bypass.join(',')
-          ])
+          return
+        } catch {
+          // An unreachable service leaves the command
         }
       }
+      watchGuard(false)
+      await execFilePromise(servicePath(), [
+        'sysproxy',
+        'proxy',
+        '--server',
+        server,
+        '--bypass',
+        process.platform === 'win32' ? bypass.join(';') : bypass.join(',')
+      ])
       break
     }
   }
@@ -147,11 +141,9 @@ async function setSysProxy(onlyActiveDevice: boolean): Promise<void> {
 export async function disableSysProxy(onlyActiveDevice: boolean): Promise<void> {
   await stopPacServer()
   watchGuard(false)
-  const { sysProxy } = await getAppConfig()
-  const { settingMode = 'exec' } = sysProxy
-  const execFilePromise = promisify(execFile)
+  const { corePermissionMode } = await getAppConfig()
 
-  if (settingMode === 'service') {
+  if (corePermissionMode === 'service') {
     try {
       await disableProxy('', onlyActiveDevice)
       return

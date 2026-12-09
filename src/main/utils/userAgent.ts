@@ -1,11 +1,6 @@
-import { getAppConfig } from '../config'
 import { version } from '../../../package.json'
 
-export async function getUserAgent(): Promise<string> {
-  const { userAgent } = await getAppConfig()
-  if (userAgent) {
-    return userAgent
-  }
-
+// Sent with subscription requests unless the profile names its own
+export function getUserAgent(): string {
   return `koala-clash/${version}`
 }

@@ -43,12 +43,8 @@ const Proxies: React.FC = () => {
   const { groups = [], mutate } = useGroups()
   const { appConfig } = useAppConfig()
   const {
-    proxyDisplayLayout = 'double',
-    groupDisplayLayout = 'double',
     proxyDisplayOrder = 'default',
     autoCloseConnection = true,
-    proxyCols = 'auto',
-    delayTestConcurrency = 50,
     expandProxyGroups = false
   } = appConfig || {}
   const { profileConfig } = useProfileConfig()
@@ -190,15 +186,10 @@ const Proxies: React.FC = () => {
       })
       allProxies[index].forEach((p) => delayingProxiesRef.current.add(p.name))
       setDelayingTick((c) => c + 1)
-      await testProxiesDelay(
-        allProxies[index],
-        groups[index].testUrl,
-        delayTestConcurrency || 50,
-        (name, delay) => {
-          if (delay !== undefined) recordDelay(name, delay)
-          completedProxiesRef.current.add(name)
-        }
-      )
+      await testProxiesDelay(allProxies[index], groups[index].testUrl, (name, delay) => {
+        if (delay !== undefined) recordDelay(name, delay)
+        completedProxiesRef.current.add(name)
+      })
       flushDelays()
       // One fetch at the end picks up what only the core knows, such as a url-test group's choice
       mutate()
@@ -208,7 +199,7 @@ const Proxies: React.FC = () => {
         return newDelaying
       })
     },
-    [allProxies, groups, delayTestConcurrency, mutate, recordDelay, flushDelays]
+    [allProxies, groups, mutate, recordDelay, flushDelays]
   )
 
   const calcCols = useCallback((): number => {
@@ -281,10 +272,6 @@ const Proxies: React.FC = () => {
   )
 
   useEffect(() => {
-    if (proxyCols !== 'auto') {
-      setCols(parseInt(proxyCols))
-      return
-    }
     setCols(calcCols())
     const handleResize = (): void => {
       setCols(calcCols())
@@ -293,7 +280,7 @@ const Proxies: React.FC = () => {
     return (): void => {
       window.removeEventListener('resize', handleResize)
     }
-  }, [proxyCols, calcCols])
+  }, [calcCols])
 
   const groupContent = useCallback(
     (index: number) => {
@@ -303,7 +290,6 @@ const Proxies: React.FC = () => {
       const typeColorClass =
         groupTypeColor[group.type] || 'border-muted bg-muted text-muted-foreground'
       const isExpanded = groupCounts[index] > 0
-      const showMeta = groupDisplayLayout !== 'hidden'
 
       return (
         <div
@@ -335,25 +321,24 @@ const Proxies: React.FC = () => {
                       {groupTypeIcon[group.type] || <Zap className="size-4" />}
                     </div>
                   )}
-                  <div className={`flex ${groupDisplayLayout === 'double' ? 'flex-col gap-0.5' : 'items-center gap-2'} min-w-0`}>
+                  <div className="flex flex-col gap-0.5 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="flag-emoji text-sm font-semibold truncate leading-tight">
                         {group.name}
                       </span>
-                      {showMeta && (
-                        <Badge
-                          variant="ghost"
-                          className={cn('text-[10px] px-1.5 py-0 h-4 rounded font-semibold uppercase tracking-wider shrink-0', typeColorClass)}
-                        >
-                          {group.type}
-                        </Badge>
-                      )}
+                      <Badge
+                        variant="ghost"
+                        className={cn(
+                          'text-[10px] px-1.5 py-0 h-4 rounded font-semibold uppercase tracking-wider shrink-0',
+                          typeColorClass
+                        )}
+                      >
+                        {group.type}
+                      </Badge>
                     </div>
-                    {showMeta && (
-                      <span className="flag-emoji text-xs text-muted-foreground truncate leading-tight">
-                        {group.now}
-                      </span>
-                    )}
+                    <span className="flag-emoji text-xs text-muted-foreground truncate leading-tight">
+                      {group.now}
+                    </span>
                   </div>
                 </div>
 
@@ -400,7 +385,6 @@ const Proxies: React.FC = () => {
       groups,
       groupCounts,
       isOpen,
-      groupDisplayLayout,
       searchValue,
       delaying,
       iconLoadTick,
@@ -431,12 +415,10 @@ const Proxies: React.FC = () => {
           >
             <div
               data-guide={groupIndex === 0 ? 'proxies-first-group-row' : undefined}
-              style={
-                proxyCols !== 'auto'
-                  ? { gridTemplateColumns: `repeat(${proxyCols}, minmax(0, 1fr))` }
-                  : {}
-              }
-              className={cn('grid gap-2 px-3 pt-2', proxyCols === 'auto' && 'sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5', isLastRow && 'pb-3')}
+              className={cn(
+                'grid gap-2 px-3 pt-2 sm:grid-cols-2 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5',
+                isLastRow && 'pb-3'
+              )}
             >
               {Array.from({ length: cols }).map((_, i) => {
                 const proxy = currentAllProxies[groupIndex][innerIndex * cols + i]
@@ -449,7 +431,6 @@ const Proxies: React.FC = () => {
                     onSelect={onChangeProxy}
                     proxy={proxy}
                     group={currentGroups[groupIndex]}
-                    proxyDisplayLayout={proxyDisplayLayout}
                     pingDisplay={pingDisplay}
                     selected={proxy.name === currentGroups[groupIndex]?.now}
                     isGroupDelaying={delayingProxiesRef.current.has(proxy.name)}
@@ -463,16 +444,7 @@ const Proxies: React.FC = () => {
         <div>Never See This</div>
       )
     },
-    [
-      proxyCols,
-      cols,
-      mutate,
-      onProxyDelay,
-      onChangeProxy,
-      proxyDisplayLayout,
-      pingDisplay,
-      delayingTick
-    ]
+    [cols, mutate, onProxyDelay, onChangeProxy, pingDisplay, delayingTick]
   )
 
   return (

@@ -31,6 +31,7 @@ import { triggerSysProxy } from '../sys/sysproxy'
 import {
   getAppConfig,
   getControledMihomoConfig,
+  getProfileConfig,
   patchAppConfig,
   patchControledMihomoConfig,
   removeLegacyControledMihomoKeys
@@ -172,10 +173,58 @@ async function migration(): Promise<void> {
     'disableEmbedCA',
     'disableSystemCA',
     'disableNftables',
-    'safePaths'
+    'safePaths',
+    'envType',
+    'mihomoCpuPriority',
+    'userAgent',
+    'useHotReloadProfile',
+    'autoSetDNSMode',
+    'profileDisplayDate',
+    'encryptedPassword',
+    'homeCardStatus',
+    'proxyCardStatus',
+    'profileCardStatus',
+    'connectionCardStatus',
+    'ruleCardStatus',
+    'logCardStatus',
+    'resourceCardStatus',
+    'mihomoCoreCardStatus',
+    'sysproxyCardStatus',
+    'tunCardStatus',
+    'proxyCols',
+    'proxyDisplayLayout',
+    'groupDisplayLayout',
+    'delayTestUrl',
+    'delayTestConcurrency',
+    'delayTestTimeout',
+    'connectionInterval',
+    'displayIcon',
+    'displayAppName'
   ]
   for (const key of legacyAppKeys) {
     if (key in appConfig) (appConfigPatch as Record<string, unknown>)[key] = undefined
+  }
+
+  // The DNS method became automatic: only an explicit «Не менять» keeps the switch off. Unset,
+  // older versions left the DNS alone but still saved it, and restoring that could overwrite it.
+  if (appConfig.setSystemDns === undefined) {
+    const { autoSetDNSMode } = appConfig as { autoSetDNSMode?: string }
+    appConfigPatch.setSystemDns = autoSetDNSMode !== 'none'
+    const dnsWasChanged = autoSetDNSMode === 'exec' || autoSetDNSMode === 'service'
+    if (!dnsWasChanged && appConfig.originDNS) appConfigPatch.originDNS = undefined
+  }
+
+  // The method of writing the system proxy became automatic too
+  const legacySysProxy = appConfig.sysProxy as ISysProxyConfig & { settingMode?: string }
+  if (legacySysProxy && 'settingMode' in legacySysProxy) {
+    appConfigPatch.sysProxy = { ...legacySysProxy, settingMode: undefined } as ISysProxyConfig
+  }
+
+  // Only a subscription's `custom-css` styles the app now, so a theme the user picked goes
+  const { current, items = [] } = await getProfileConfig()
+  const profileCss = items.find((item) => item.id === current)?.customCss || 'default.css'
+  if ((appConfig.customTheme ?? 'default.css') !== profileCss) {
+    appConfigPatch.customTheme = profileCss
   }
 
   // Before customGeo existed, a geo setting that differs from the default was set by the user
@@ -202,7 +251,11 @@ async function migration(): Promise<void> {
   if (!('proxyMode' in legacyAppConfig)) {
     appConfigPatch.proxyMode = legacyAppConfig.sysProxy?.enable ?? false
     if (!legacyAppConfig.sysProxy?.enable) {
-      appConfigPatch.sysProxy = { ...(legacyAppConfig.sysProxy ?? {}), enable: true }
+      appConfigPatch.sysProxy = {
+        ...(legacyAppConfig.sysProxy ?? {}),
+        ...appConfigPatch.sysProxy,
+        enable: true
+      }
     }
   }
 

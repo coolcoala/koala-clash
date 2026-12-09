@@ -32,7 +32,6 @@ import ConnectionsEmpty from '@renderer/components/connections/connections-empty
 import { Virtuoso } from 'react-virtuoso'
 import dayjs from 'dayjs'
 import ConnectionDetailModal from '@renderer/components/connections/connection-detail-modal'
-import ConnectionSettingModal from '@renderer/components/connections/connection-setting-modal'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { includesIgnoreCase } from '@renderer/utils/includes'
 import { useIconsStore, useProcessAppName, useProcessIcon } from '@renderer/store/icons-store'
@@ -43,6 +42,7 @@ import {
   ArrowDownWideNarrow,
   ArrowLeft,
   History,
+  List,
   Pause,
   Play,
   SearchX,
@@ -79,9 +79,7 @@ const Connections: React.FC = () => {
     ],
     connectionTableColumnWidths,
     connectionTableSortColumn,
-    connectionTableSortDirection,
-    displayIcon = true,
-    displayAppName = true
+    connectionTableSortDirection
   } = appConfig || {}
   useConnectionsStream()
   const info = useConnectionsStore((s) => s.info)
@@ -93,7 +91,6 @@ const Connections: React.FC = () => {
   const clearAllClosed = useConnectionsStore((s) => s.clearAllClosed)
 
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
-  const [isSettingModalOpen, setIsSettingModalOpen] = useState(false)
   const [selected, setSelected] = useState<ControllerConnectionDetail>()
 
   const [tab, setTab] = useState('active')
@@ -192,11 +189,11 @@ const Connections: React.FC = () => {
     if (filter === '') return processGroups
     const appNames = useIconsStore.getState().appNames
     return processGroups.filter((pg) => {
-      const name = displayAppName && pg.processPath ? appNames[pg.processPath] : undefined
+      const name = pg.processPath ? appNames[pg.processPath] : undefined
       const searchable = [pg.processName, name, pg.processPath].filter(Boolean).join(' ')
       return includesIgnoreCase(searchable, filter)
     })
-  }, [processGroups, filter, displayAppName])
+  }, [processGroups, filter])
 
   const filteredConnections = useMemo(() => {
     const connections = tab === 'active' ? activeConnections : closedConnections
@@ -367,10 +364,7 @@ const Connections: React.FC = () => {
     setFilter('')
   }, [])
 
-  const selectedProcessAppName = useProcessAppName(
-    selectedProcess || '',
-    displayAppName && selectedProcess !== null
-  )
+  const selectedProcessAppName = useProcessAppName(selectedProcess || '', selectedProcess !== null)
 
   const selectedProcessName = useMemo(() => {
     if (selectedProcess === null) return ''
@@ -399,8 +393,6 @@ const Connections: React.FC = () => {
     return closedConnections.filter(matchesSelectedProcess).length
   }, [closedConnections, selectedProcess, matchesSelectedProcess])
 
-  const iconEnabled = displayIcon
-
   // Whether we are in the process list view (level 1) or connections view (level 2)
   // In classic mode, we never show the process list
   const isClassicMode = connectionListMode === 'classic'
@@ -409,10 +401,7 @@ const Connections: React.FC = () => {
   // drops the icon and the "process →" prefix; the app is identified in the header instead.
   const isProcessDetailView = !isClassicMode && selectedProcess !== null
 
-  const selectedProcessIcon = useProcessIcon(
-    selectedProcess || '',
-    iconEnabled && isProcessDetailView
-  )
+  const selectedProcessIcon = useProcessIcon(selectedProcess || '', isProcessDetailView)
 
   const renderConnectionItem = useCallback(
     (i: number, connection: ControllerConnectionDetail) => {
@@ -420,8 +409,6 @@ const Connections: React.FC = () => {
         <ConnectionItem
           setSelected={setSelected}
           setIsDetailModalOpen={setIsDetailModalOpen}
-          displayIcon={iconEnabled}
-          displayAppName={displayAppName}
           showProcess={!isProcessDetailView}
           close={closeConnection}
           index={i}
@@ -430,22 +417,16 @@ const Connections: React.FC = () => {
         />
       )
     },
-    [iconEnabled, displayAppName, isProcessDetailView, closeConnection]
+    [isProcessDetailView, closeConnection]
   )
 
   const renderProcessItem = useCallback(
     (_i: number, process: ProcessGroup) => {
       return (
-        <ProcessItem
-          key={process.processPath}
-          process={process}
-          displayIcon={iconEnabled}
-          displayAppName={displayAppName}
-          onClick={handleProcessClick}
-        />
+        <ProcessItem key={process.processPath} process={process} onClick={handleProcessClick} />
       )
     },
-    [iconEnabled, displayAppName, handleProcessClick]
+    [handleProcessClick]
   )
 
   const handleClearFilter = useCallback(() => setFilter(''), [])
@@ -498,16 +479,15 @@ const Connections: React.FC = () => {
 
   const title = isProcessDetailView ? (
     <div className="flex min-w-0 items-center gap-2">
-      {iconEnabled &&
-        (selectedProcessIcon ? (
-          <img src={selectedProcessIcon} alt="" className="size-6 shrink-0 rounded-md" />
-        ) : (
-          <div className="size-6 shrink-0 rounded-md bg-muted flex items-center justify-center">
-            <span className="text-[10px] font-semibold leading-none text-muted-foreground">
-              {selectedProcessName.slice(0, 2).toUpperCase()}
-            </span>
-          </div>
-        ))}
+      {selectedProcessIcon ? (
+        <img src={selectedProcessIcon} alt="" className="size-6 shrink-0 rounded-md" />
+      ) : (
+        <div className="size-6 shrink-0 rounded-md bg-muted flex items-center justify-center">
+          <span className="text-[10px] font-semibold leading-none text-muted-foreground">
+            {selectedProcessName.slice(0, 2).toUpperCase()}
+          </span>
+        </div>
+      )}
       <span className="truncate max-w-[38vw]" title={selectedProcessName}>
         {selectedProcessName}
       </span>
@@ -529,6 +509,23 @@ const Connections: React.FC = () => {
               {'\u2193'} {calcTraffic(info.downloadTotal)}
             </span>
           </div>
+          <Button
+            className="app-nodrag shrink-0"
+            title={
+              isClassicMode
+                ? t('pages.connections.groupByApp')
+                : t('pages.connections.showAllConnections')
+            }
+            size="icon-sm"
+            variant="ghost"
+            onClick={async () => {
+              // Back in the grouped view, the list of apps shows first
+              setSelectedProcess(null)
+              await patchAppConfig({ connectionListMode: isClassicMode ? 'process' : 'classic' })
+            }}
+          >
+            {isClassicMode ? <AppWindow className="text-lg" /> : <List className="text-lg" />}
+          </Button>
           {!isProcessListView && (
             <Button
               className="app-nodrag shrink-0"
@@ -593,23 +590,11 @@ const Connections: React.FC = () => {
               </Badge>
             </div>
           )}
-          <Button
-            size="icon-sm"
-            className="app-nodrag shrink-0"
-            variant="ghost"
-            title={t('pages.connections.connectionSettings')}
-            onClick={() => setIsSettingModalOpen(true)}
-          >
-            <SlidersHorizontal className="text-lg" />
-          </Button>
         </div>
       }
     >
       {isDetailModalOpen && selected && (
         <ConnectionDetailModal onClose={() => setIsDetailModalOpen(false)} connection={selected} />
-      )}
-      {isSettingModalOpen && (
-        <ConnectionSettingModal onClose={() => setIsSettingModalOpen(false)} />
       )}
       <div className="overflow-x-auto sticky top-0 z-40">
         <div className="flex px-2 pb-2 gap-2">

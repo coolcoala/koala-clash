@@ -51,7 +51,6 @@ import {
   InlineLink,
   NumberInput,
   ProfileBadge,
-  RestartBadge,
   Row,
   Section,
   Segmented,
@@ -63,14 +62,6 @@ import {
 
 const isWin = platform === 'win32'
 const LOG_LEVELS: LogLevel[] = ['silent', 'error', 'warning', 'info', 'debug']
-const PRIORITIES: Priority[] = [
-  'PRIORITY_HIGHEST',
-  'PRIORITY_HIGH',
-  'PRIORITY_ABOVE_NORMAL',
-  'PRIORITY_NORMAL',
-  'PRIORITY_BELOW_NORMAL',
-  'PRIORITY_LOW'
-]
 
 const CoreSection: React.FC = () => {
   const { t } = useTranslation()
@@ -82,9 +73,7 @@ const CoreSection: React.FC = () => {
     maxLogDays = 7,
     corePermissionMode = 'elevated',
     customLogLevel = false,
-    useHotReloadProfile = true,
-    diffWorkDir = false,
-    mihomoCpuPriority = 'PRIORITY_NORMAL'
+    diffWorkDir = false
   } = appConfig || {}
   const { ipv6 = false, 'log-level': controledLogLevel = 'info' } = controledMihomoConfig || {}
 
@@ -455,42 +444,12 @@ const CoreSection: React.FC = () => {
           onChange={(v) => patchControledMihomoConfig({ ipv6: v })}
         />
         <SwitchRow
-          id="hot-reload"
-          label={t('settings.core.hotReload')}
-          checked={useHotReloadProfile}
-          onChange={(v) => patchAppConfig({ useHotReloadProfile: v })}
-        />
-        <SwitchRow
           id="work-dir"
           label={t('settings.core.workDir')}
           description={t('settings.core.workDirHint')}
           checked={diffWorkDir}
           onChange={(v) => patchAppConfig({ diffWorkDir: v })}
         />
-        {isWin && (
-          <Row
-            id="priority"
-            label={t('settings.core.priority')}
-            badges={<RestartBadge core />}
-            control={
-              <Select
-                value={mihomoCpuPriority}
-                onValueChange={(v) => changeWithRestart({ mihomoCpuPriority: v as Priority })}
-              >
-                <SelectTrigger size="sm" className="w-44" aria-label={t('settings.core.priority')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PRIORITIES.map((p) => (
-                    <SelectItem key={p} value={p}>
-                      {t(`settings.core.priorities.${p}`)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            }
-          />
-        )}
       </Group>
 
       {dialog === 'grant' && (

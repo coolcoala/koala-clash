@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
 import { RadioGroup } from 'radix-ui'
 import { create } from 'zustand'
-import { CircleAlert, Plus, RotateCw, X } from 'lucide-react'
+import { CircleAlert, Plus, X } from 'lucide-react'
 import { cn } from '@renderer/lib/utils'
 import { Switch } from '@renderer/components/ui/switch'
 import { Button } from '@renderer/components/ui/button'
@@ -484,19 +484,6 @@ export function InlineLink(props: {
 
 const badgeBase =
   'inline-flex h-5 items-center gap-1 rounded-md border px-1.5 text-[11px] leading-none font-medium whitespace-nowrap'
-
-export function RestartBadge(props: { core?: boolean }): React.JSX.Element {
-  const { t } = useTranslation()
-  return (
-    <span
-      className={cn(badgeBase, 'border-warning/40 bg-warning/10 text-warning')}
-      title={props.core ? t('settings.common.restartCoreHint') : t('settings.common.restartHint')}
-    >
-      <RotateCw className="size-3" />
-      {props.core ? t('settings.common.restartCore') : t('settings.common.restart')}
-    </span>
-  )
-}
 
 export function ProfileBadge(): React.JSX.Element {
   const { t } = useTranslation()

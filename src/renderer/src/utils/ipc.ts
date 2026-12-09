@@ -263,10 +263,6 @@ export async function getCoreState(): Promise<CoreState> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getCoreState'))
 }
 
-export async function restartMihomoConnections(): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('restartMihomoConnections'))
-}
-
 export async function setMihomoConnectionsWanted(wanted: boolean): Promise<void> {
   return ipcErrorWrapper(
     await window.electron.ipcRenderer.invoke('setMihomoConnectionsWanted', wanted)
@@ -435,14 +431,6 @@ export async function setTitleBarOverlay(overlay: TitleBarOverlayOptions): Promi
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('setTitleBarOverlay', overlay))
 }
 
-export async function setAlwaysOnTop(alwaysOnTop: boolean): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('setAlwaysOnTop', alwaysOnTop))
-}
-
-export async function isAlwaysOnTop(): Promise<boolean> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('isAlwaysOnTop'))
-}
-
 export async function relaunchApp(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('relaunchApp'))
 }
@@ -519,10 +507,6 @@ export async function createHeapSnapshot(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('createHeapSnapshot'))
 }
 
-export async function getUserAgent(): Promise<string> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getUserAgent'))
-}
-
 export async function getAppName(appPath: string): Promise<string> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getAppName', appPath))
 }
@@ -533,26 +517,6 @@ export async function getImageDataURL(url: string): Promise<string> {
 
 export async function getIconDataURL(appPath: string): Promise<string> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getIconDataURL', appPath))
-}
-
-export async function resolveThemes(): Promise<{ key: string; label: string; content: string }[]> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('resolveThemes'))
-}
-
-export async function fetchThemes(): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('fetchThemes'))
-}
-
-export async function importThemes(files: string[]): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('importThemes', files))
-}
-
-export async function readTheme(theme: string): Promise<string> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('readTheme', theme))
-}
-
-export async function writeTheme(theme: string, css: string): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('writeTheme', theme, css))
 }
 
 export async function startNetworkDetection(): Promise<void> {
@@ -589,10 +553,6 @@ export async function registerShortcut(
   return ipcErrorWrapper(
     await window.electron.ipcRenderer.invoke('registerShortcut', oldShortcut, newShortcut, action)
   )
-}
-
-export async function copyEnv(type: 'bash' | 'cmd' | 'powershell' | 'nushell'): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('copyEnv', type))
 }
 
 export async function setMainLanguage(lang: string): Promise<void> {

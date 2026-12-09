@@ -176,9 +176,7 @@ export function startCore(detached = false): Promise<Promise<void>[]> {
 async function launchCore(detached = false): Promise<Promise<void>[]> {
   const {
     core = 'mihomo',
-    autoSetDNSMode = 'exec',
     diffWorkDir = false,
-    mihomoCpuPriority = 'PRIORITY_NORMAL',
     corePermissionMode = 'elevated'
   } = await getAppConfig()
   const { current } = await getProfileConfig()
@@ -216,7 +214,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   const testCorePath = viaService ? mihomoCorePath(core) : corePath
   if (existsSync(testCorePath)) await checkProfile(testCorePath)
   await stopCore()
-  if (tun?.enable && autoSetDNSMode !== 'none') {
+  if (tun?.enable) {
     try {
       await setPublicDNS()
     } catch (error) {
@@ -227,7 +225,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   }
   const workDir = diffWorkDir ? mihomoProfileWorkDir(current) : mihomoWorkDir()
   if (viaService) {
-    return launchServiceCore(core, workDir, logLevel, mihomoCpuPriority)
+    return launchServiceCore(core, workDir, logLevel)
   }
   // The post-up command writes it relative to the core's working directory
   const readyFile = path.join(workDir, CORE_READY_FILE)
@@ -255,9 +253,6 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
       env: env
     }
   )
-  if (process.platform === 'win32' && child.pid) {
-    os.setPriority(child.pid, os.constants.priority[mihomoCpuPriority])
-  }
   if (detached) {
     child.unref()
     return new Promise((resolve) => {
@@ -452,8 +447,7 @@ async function runWithoutService(): Promise<void> {
 async function launchServiceCore(
   core: ServiceCore,
   workDir: string,
-  logLevel: LogLevel,
-  cpuPriority: Priority
+  logLevel: LogLevel
 ): Promise<Promise<void>[]> {
   setCoreStatus('starting')
   serviceCoreBusy = true
@@ -467,7 +461,6 @@ async function launchServiceCore(
       core,
       // The service adds the controller and its own post-up hook
       args: ['-d', workDir],
-      cpu_priority: process.platform === 'win32' ? cpuPriority : undefined,
       max_log_file_size_mb: 20
     })
   } catch (error) {
@@ -961,27 +954,30 @@ async function getOriginDNS(): Promise<void> {
   }
 }
 
-async function setDNS(dns: string, mode: 'none' | 'exec' | 'service'): Promise<void> {
+// The service sets it while it runs the core; the command is the way without it
+async function setDNS(dns: string): Promise<void> {
   const service = await getDefaultService()
   const dnsServers = dns.split(' ')
-  if (mode === 'exec') {
-    const execFilePromise = promisify(execFile)
-    await execFilePromise('networksetup', ['-setdnsservers', service, ...dnsServers])
-    return
+  const { corePermissionMode } = await getAppConfig()
+  if (corePermissionMode === 'service') {
+    try {
+      await setSysDns(service, dnsServers)
+      return
+    } catch {
+      // An unreachable service leaves the command
+    }
   }
-  if (mode === 'service') {
-    await setSysDns(service, dnsServers)
-    return
-  }
+  const execFilePromise = promisify(execFile)
+  await execFilePromise('networksetup', ['-setdnsservers', service, ...dnsServers])
 }
 
 export async function setPublicDNS(): Promise<void> {
   if (process.platform !== 'darwin') return
   if (net.isOnline()) {
-    const { originDNS, autoSetDNSMode = 'none' } = await getAppConfig()
-    if (!originDNS) {
+    const { originDNS, setSystemDns = true } = await getAppConfig()
+    if (setSystemDns && !originDNS) {
       await getOriginDNS()
-      await setDNS('1.1.1.1', autoSetDNSMode)
+      await setDNS('1.1.1.1')
     }
   } else {
     if (setPublicDNSTimer) clearTimeout(setPublicDNSTimer)
@@ -992,9 +988,10 @@ export async function setPublicDNS(): Promise<void> {
 export async function recoverDNS(): Promise<void> {
   if (process.platform !== 'darwin') return
   if (net.isOnline()) {
-    const { originDNS, autoSetDNSMode = 'none' } = await getAppConfig()
+    // Also once the switch is off: it may have been turned off while TUN was running
+    const { originDNS } = await getAppConfig()
     if (originDNS) {
-      await setDNS(originDNS, autoSetDNSMode)
+      await setDNS(originDNS)
       await patchAppConfig({ originDNS: undefined })
     }
   } else {

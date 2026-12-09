@@ -3,20 +3,16 @@ import { Trans, useTranslation } from 'react-i18next'
 import { useTheme } from 'next-themes'
 import { RadioGroup } from 'radix-ui'
 import { cn } from '@renderer/lib/utils'
-import ConfirmModal from '@renderer/components/base/base-confirm'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { platform } from '@renderer/utils/init'
 import {
   closeFloatingWindow,
   closeTrayIcon,
-  isAlwaysOnTop,
-  relaunchApp,
-  setAlwaysOnTop,
   setDockVisible,
   showFloatingWindow,
   showTrayIcon
 } from '@renderer/utils/ipc'
-import { Group, InlineLink, Notice, RestartBadge, Row, Section, Segmented, SwitchRow } from '../ui'
+import { Group, InlineLink, Notice, Row, Section, Segmented, SwitchRow } from '../ui'
 
 // The window backgrounds the app itself uses, drawn small
 function MiniWindow(props: { dark: boolean; className?: string }): React.JSX.Element {
@@ -97,17 +93,13 @@ const InterfaceSection: React.FC = () => {
     useCustomTrayMenu = false,
     disableTray = false,
     showFloatingWindow: showFloating = false,
-    spinFloatingIcon = true,
-    useWindowFrame = false
+    spinFloatingIcon = true
   } = appConfig || {}
   const isMac = platform === 'darwin'
-  const [onTop, setOnTop] = useState(false)
-  const [confirmFrame, setConfirmFrame] = useState<boolean | null>(null)
   const [localShowFloating, setLocalShowFloating] = useState(showFloating)
   const floatingTimer = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
-    isAlwaysOnTop().then(setOnTop)
     return (): void => {
       if (floatingTimer.current) clearTimeout(floatingTimer.current)
     }
@@ -140,26 +132,6 @@ const InterfaceSection: React.FC = () => {
     <Section title={t('settings.interface.title')}>
       <Group title={t('settings.interface.theme')}>
         <ThemePicker />
-      </Group>
-
-      <Group title={t('settings.interface.window')}>
-        <SwitchRow
-          id="on-top"
-          label={t('settings.interface.alwaysOnTop')}
-          checked={onTop}
-          onChange={async (v) => {
-            await setAlwaysOnTop(v)
-            setOnTop(await isAlwaysOnTop())
-          }}
-        />
-        <SwitchRow
-          id="window-frame"
-          label={t('settings.interface.systemFrame')}
-          description={t('settings.interface.systemFrameHint')}
-          badges={<RestartBadge />}
-          checked={useWindowFrame}
-          onChange={(v) => setConfirmFrame(v)}
-        />
       </Group>
 
       <Group title={isMac ? t('settings.interface.menuBarAndDock') : t('settings.interface.tray')}>
@@ -249,34 +221,6 @@ const InterfaceSection: React.FC = () => {
           />
         </SwitchRow>
       </Group>
-
-      {confirmFrame !== null && (
-        <ConfirmModal
-          title={
-            confirmFrame
-              ? t('settings.interface.systemFrameOn')
-              : t('settings.interface.systemFrameOff')
-          }
-          description={t('settings.common.restartDescription')}
-          onChange={(open) => !open && setConfirmFrame(null)}
-          buttons={[
-            {
-              key: 'cancel',
-              text: t('common.cancel'),
-              variant: 'ghost',
-              onPress: () => {}
-            },
-            {
-              key: 'restart',
-              text: t('settings.common.restartNow'),
-              onPress: async () => {
-                await patchAppConfig({ useWindowFrame: confirmFrame })
-                await relaunchApp()
-              }
-            }
-          ]}
-        />
-      )}
     </Section>
   )
 }

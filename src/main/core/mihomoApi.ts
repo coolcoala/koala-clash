@@ -303,22 +303,21 @@ export const mihomoUnfixedProxy = async (group: string): Promise<ControllerProxi
   return await instance.delete(`/proxies/${encodeURIComponent(group)}`)
 }
 
+// Used for a group that names no test URL of its own
+const DELAY_TEST_URL = 'https://www.gstatic.com/generate_204'
+const DELAY_TEST_TIMEOUT = 5000
+
 export const mihomoProxyDelay = async (
   proxy: string,
   url?: string,
   provider?: string
 ): Promise<ControllerProxiesDelay> => {
-  const appConfig = await getAppConfig()
-  const { delayTestUrl, delayTestTimeout } = appConfig
   const instance = await getAxios()
   const path = provider
     ? `/providers/proxies/${encodeURIComponent(provider)}/${encodeURIComponent(proxy)}/healthcheck`
     : `/proxies/${encodeURIComponent(proxy)}/delay`
   return await instance.get(path, {
-    params: {
-      url: url || delayTestUrl || 'https://www.gstatic.com/generate_204',
-      timeout: delayTestTimeout || 5000
-    }
+    params: { url: url || DELAY_TEST_URL, timeout: DELAY_TEST_TIMEOUT }
   })
 }
 
@@ -326,14 +325,9 @@ export const mihomoGroupDelay = async (
   group: string,
   url?: string
 ): Promise<ControllerGroupDelay> => {
-  const appConfig = await getAppConfig()
-  const { delayTestUrl, delayTestTimeout } = appConfig
   const instance = await getAxios()
   return await instance.get(`/group/${encodeURIComponent(group)}/delay`, {
-    params: {
-      url: url || delayTestUrl || 'https://www.gstatic.com/generate_204',
-      timeout: delayTestTimeout || 5000
-    }
+    params: { url: url || DELAY_TEST_URL, timeout: DELAY_TEST_TIMEOUT }
   })
 }
 
@@ -568,11 +562,6 @@ export const stopMihomoConnections = (): void => {
   closeConnections()
 }
 
-export const restartMihomoConnections = async (): Promise<void> => {
-  closeConnections()
-  await openConnections()
-}
-
 export const setMihomoConnectionsWanted = async (wanted: boolean): Promise<void> => {
   connectionsWanted = wanted
   if (wanted) {
@@ -583,10 +572,8 @@ export const setMihomoConnectionsWanted = async (wanted: boolean): Promise<void>
 }
 
 const mihomoConnections = async (): Promise<void> => {
-  const { connectionInterval = 500 } = await getAppConfig()
-  // The page may have closed or the core stopped while the config was read
   if (!connectionsAvailable || !connectionsWanted) return
-  const ws = controllerWs(`/connections?interval=${connectionInterval}`)
+  const ws = controllerWs('/connections?interval=500')
   mihomoConnectionsWs = ws
 
   ws.onmessage = (e): void => {

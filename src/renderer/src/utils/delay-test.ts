@@ -25,13 +25,14 @@ export function withDelays(
   })
 }
 
-// Tests the proxies one by one, at most `concurrency` at a time, so that each result can show as
+const CONCURRENCY = 50
+
+// Tests the proxies one by one, at most CONCURRENCY at a time, so that each result can show as
 // soon as it is in rather than once the whole group is done. `onDone` gets the delay, 0 for a
 // failed test, or nothing when the core answered without one
 export async function testProxiesDelay(
   proxies: ProxyEntry[],
   url: string | undefined,
-  concurrency: number,
   onDone: (name: string, delay?: number) => void
 ): Promise<void> {
   const running = new Set<Promise<void>>()
@@ -48,7 +49,7 @@ export async function testProxiesDelay(
       onDone(proxy.name, delay)
     })().finally(() => running.delete(task))
     running.add(task)
-    if (running.size >= concurrency) await Promise.race(running)
+    if (running.size >= CONCURRENCY) await Promise.race(running)
   }
   await Promise.all(running)
 }

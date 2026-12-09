@@ -11,7 +11,6 @@ import {
 import { Input } from '@renderer/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
 import { Group, SwitchRow } from '@renderer/components/settings/ui'
-import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { cn } from '@renderer/lib/utils'
 import { version } from '@renderer/utils/init'
 
@@ -140,7 +139,6 @@ export function DownloadOptions(props: {
   onUaChange: (ua: string) => void
 }): React.JSX.Element {
   const { t } = useTranslation()
-  const { appConfig } = useAppConfig()
   return (
     <>
       <Group>
@@ -158,7 +156,7 @@ export function DownloadOptions(props: {
           id="profile-ua"
           spellCheck={false}
           className="h-9 font-mono text-[12.5px] md:text-[12.5px]"
-          placeholder={appConfig?.userAgent || `koala-clash/${version}`}
+          placeholder={`koala-clash/${version}`}
           value={props.ua}
           onChange={(e) => props.onUaChange(e.target.value)}
         />

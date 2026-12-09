@@ -1,62 +1,32 @@
-import React, { useEffect, useState } from 'react'
+import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
-import { CloudDownload, Copy, FilePenLine, Import } from 'lucide-react'
 import { Button } from '@renderer/components/ui/button'
 import { Spinner } from '@renderer/components/ui/spinner'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@renderer/components/ui/select'
 import ConfirmModal from '@renderer/components/base/base-confirm'
-import CSSEditorModal from '@renderer/components/settings/css-editor-modal'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
-import { platform } from '@renderer/utils/init'
-import {
-  applyTheme,
-  copyEnv,
-  createHeapSnapshot,
-  fetchThemes,
-  getFilePath,
-  importThemes,
-  relaunchApp,
-  resolveThemes,
-  writeTheme
-} from '@renderer/utils/ipc'
-import { Group, IconAction, RestartBadge, Row, Section, SwitchRow } from '../ui'
-
-type Shell = 'bash' | 'powershell' | 'cmd' | 'nushell'
-const SHELLS: { value: Shell; label: string }[] = [
-  { value: 'bash', label: 'Bash / Zsh' },
-  { value: 'powershell', label: 'PowerShell' },
-  { value: 'cmd', label: 'CMD' },
-  { value: 'nushell', label: 'Nushell' }
-]
+import { createHeapSnapshot, relaunchApp } from '@renderer/utils/ipc'
+import { Group, Row, Section, SwitchRow } from '../ui'
 
 // what survives clearing the cache: losing them would change the language or replay the tour
 const KEEP_ON_CLEAR = ['language', 'tourShown']
 
+// Settings the app reads only as it starts
+type RestartSetting = { key: 'disableGPU' | 'useWindowFrame'; value: boolean }
+
 const AdvancedSection: React.FC = () => {
   const { t } = useTranslation()
   const { appConfig, patchAppConfig } = useAppConfig()
-  const {
-    disableGPU = false,
-    customTheme = 'default.css',
-    envType = [platform === 'win32' ? 'powershell' : 'bash']
-  } = appConfig || {}
-  const shell = (envType[0] ?? 'bash') as Shell
-  const [confirmGpu, setConfirmGpu] = useState<boolean | null>(null)
-  const [themes, setThemes] = useState<{ key: string; label: string }[]>()
-  const [fetching, setFetching] = useState(false)
-  const [cssOpen, setCssOpen] = useState(false)
+  const { disableGPU = false, useWindowFrame = false } = appConfig || {}
+  const [confirm, setConfirm] = useState<RestartSetting | null>(null)
   const [snapshotting, setSnapshotting] = useState(false)
 
-  useEffect(() => {
-    resolveThemes().then(setThemes)
-  }, [])
+  const confirmTitle = (c: RestartSetting): string => {
+    if (c.key === 'disableGPU') {
+      return c.value ? t('settings.advanced.gpuOff') : t('settings.advanced.gpuOn')
+    }
+    return c.value ? t('settings.advanced.systemFrameOn') : t('settings.advanced.systemFrameOff')
+  }
 
   return (
     <Section title={t('settings.advanced.title')}>
@@ -65,122 +35,20 @@ const AdvancedSection: React.FC = () => {
           id="gpu"
           label={t('settings.advanced.gpuAcceleration')}
           description={t('settings.advanced.gpuAccelerationHint')}
-          badges={<RestartBadge />}
           checked={!disableGPU}
           // the switch shows acceleration being on; the config stores the opposite
-          onChange={(v) => setConfirmGpu(!v)}
+          onChange={(v) => setConfirm({ key: 'disableGPU', value: !v })}
         />
-        <Row
-          id="css-theme"
-          label={t('settings.advanced.cssTheme')}
-          control={
-            <>
-              <IconAction
-                label={t('settings.advanced.fetchThemes')}
-                disabled={fetching}
-                onClick={async () => {
-                  setFetching(true)
-                  try {
-                    await fetchThemes()
-                    setThemes(await resolveThemes())
-                  } catch (e) {
-                    toast.error(`${e}`)
-                  } finally {
-                    setFetching(false)
-                  }
-                }}
-              >
-                {fetching ? <Spinner /> : <CloudDownload />}
-              </IconAction>
-              <IconAction
-                label={t('settings.advanced.importTheme')}
-                onClick={async () => {
-                  const files = await getFilePath(['css'])
-                  if (!files) return
-                  try {
-                    await importThemes(files)
-                    setThemes(await resolveThemes())
-                  } catch (e) {
-                    toast.error(`${e}`)
-                  }
-                }}
-              >
-                <Import />
-              </IconAction>
-              <IconAction label={t('settings.advanced.editTheme')} onClick={() => setCssOpen(true)}>
-                <FilePenLine />
-              </IconAction>
-              {themes && (
-                <Select
-                  value={customTheme}
-                  onValueChange={async (v) => {
-                    try {
-                      await patchAppConfig({ customTheme: v })
-                    } catch (e) {
-                      toast.error(`${e}`)
-                    }
-                  }}
-                >
-                  <SelectTrigger
-                    size="sm"
-                    className="w-40"
-                    aria-label={t('settings.advanced.cssTheme')}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {themes.map((theme) => (
-                      <SelectItem key={theme.key} value={theme.key}>
-                        {theme.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            </>
-          }
+        <SwitchRow
+          id="window-frame"
+          label={t('settings.advanced.systemFrame')}
+          description={t('settings.advanced.systemFrameHint')}
+          checked={useWindowFrame}
+          onChange={(v) => setConfirm({ key: 'useWindowFrame', value: v })}
         />
       </Group>
 
       <Group title={t('settings.advanced.tools')}>
-        <Row
-          id="env"
-          label={t('settings.advanced.terminalProxy')}
-          control={
-            <>
-              <Select
-                value={shell}
-                onValueChange={(v) => patchAppConfig({ envType: [v as Shell] })}
-              >
-                <SelectTrigger size="sm" className="w-36" aria-label={t('settings.advanced.shell')}>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SHELLS.map((s) => (
-                    <SelectItem key={s.value} value={s.value}>
-                      {s.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={async () => {
-                  try {
-                    await copyEnv(shell)
-                    toast.success(t('settings.advanced.commandCopied'))
-                  } catch (e) {
-                    toast.error(`${e}`)
-                  }
-                }}
-              >
-                <Copy />
-                {t('settings.advanced.copy')}
-              </Button>
-            </>
-          }
-        />
         <Row
           id="clear-cache"
           label={t('settings.advanced.cache')}
@@ -229,33 +97,22 @@ const AdvancedSection: React.FC = () => {
         />
       </Group>
 
-      {confirmGpu !== null && (
+      {confirm !== null && (
         <ConfirmModal
-          title={confirmGpu ? t('settings.advanced.gpuOff') : t('settings.advanced.gpuOn')}
+          title={confirmTitle(confirm)}
           description={t('settings.common.restartDescription')}
-          onChange={(open) => !open && setConfirmGpu(null)}
+          onChange={(open) => !open && setConfirm(null)}
           buttons={[
             { key: 'cancel', text: t('common.cancel'), variant: 'ghost', onPress: () => {} },
             {
               key: 'restart',
               text: t('settings.common.restartNow'),
               onPress: async () => {
-                await patchAppConfig({ disableGPU: confirmGpu })
+                await patchAppConfig({ [confirm.key]: confirm.value })
                 await relaunchApp()
               }
             }
           ]}
-        />
-      )}
-      {cssOpen && (
-        <CSSEditorModal
-          theme={customTheme}
-          onCancel={() => setCssOpen(false)}
-          onConfirm={async (css: string) => {
-            await writeTheme(customTheme, css)
-            await applyTheme(customTheme)
-            setCssOpen(false)
-          }}
         />
       )}
     </Section>
