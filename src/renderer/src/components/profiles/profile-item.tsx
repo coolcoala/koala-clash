@@ -124,10 +124,10 @@ const ProfileItem: React.FC<Props> = (props) => {
     const hours = Math.floor(info.interval / 60)
     if (hours >= 24) {
       const days = Math.floor(hours / 24)
-      return `${days}${t('profile.dayShort')}`
+      return t('profile.dayShort', { count: days })
     }
-    if (hours > 0) return `${hours}${t('profile.hourShort')}`
-    return `${info.interval}${t('profile.minuteShort')}`
+    if (hours > 0) return t('profile.hourShort', { count: hours })
+    return t('profile.minuteShort', { count: info.interval })
   }, [info.interval, t])
 
   const menuItems: MenuItem[] = useMemo(() => {
@@ -415,9 +415,7 @@ const ProfileItem: React.FC<Props> = (props) => {
           <div className="border-t border-foreground/10 mt-3 pt-2 flex items-center justify-between text-[11px] text-muted-foreground">
             {info.type === 'remote' ? (
               <>
-                <span>
-                  {t('profile.updatedAt')}: {updatedFromNow}
-                </span>
+                <span>{t('profile.updatedAt', { time: updatedFromNow })}</span>
                 {intervalLabel && (
                   <span className="flex items-center gap-1">
                     <Clock className="size-3" />

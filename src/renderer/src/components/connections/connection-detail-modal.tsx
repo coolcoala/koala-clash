@@ -175,7 +175,7 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
                   variant={connection.isActive ? 'default' : 'destructive'}
                   className="text-[10px] px-1.5 py-0"
                 >
-                  {connection.isActive ? t('connections.detail.active') : t('connections.detail.closed')}
+                  {connection.isActive ? t('connections.active') : t('connections.closed')}
                 </Badge>
                 <Badge variant="outline" className="text-[10px] px-1.5 py-0 rounded-sm">
                   {connection.metadata.type}({connection.metadata.network.toUpperCase()})
@@ -191,16 +191,16 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
         <div className="overflow-y-auto max-h-[55vh] flex flex-col gap-3 -mx-1 px-1">
           {/* Traffic */}
           <Section title={t('connections.sections.traffic')}>
-            <DetailRow label={t('connection.uploadSpeed')}>
+            <DetailRow label={t('connections.uploadSpeed')}>
               {calcTraffic(connection.uploadSpeed || 0)}/s
             </DetailRow>
-            <DetailRow label={t('connection.downloadSpeed')}>
+            <DetailRow label={t('connections.downloadSpeed')}>
               {calcTraffic(connection.downloadSpeed || 0)}/s
             </DetailRow>
-            <DetailRow label={t('connection.uploadAmount')}>
+            <DetailRow label={t('connections.uploadAmount')}>
               {calcTraffic(connection.upload)}
             </DetailRow>
-            <DetailRow label={t('connection.downloadAmount')}>
+            <DetailRow label={t('connections.downloadAmount')}>
               {calcTraffic(connection.download)}
             </DetailRow>
           </Section>
@@ -208,15 +208,15 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
           {/* Routing */}
           <Section title={t('connections.sections.routing')}>
             <CopyableValue
-              label={t('connection.rule')}
-              value={connection.rule ? `${connection.rule}${connection.rulePayload ? `(${connection.rulePayload})` : ''}` : t('connection.noRuleMatched')}
+              label={t('connections.detail.rule')}
+              value={connection.rule ? `${connection.rule}${connection.rulePayload ? `(${connection.rulePayload})` : ''}` : t('connections.detail.noRuleMatched')}
               prefix={[]}
             />
-            <DetailRow label={t('connection.proxyChain')}>
+            <DetailRow label={t('connections.detail.proxyChain')}>
               {[...connection.chains].reverse().join(' → ')}
             </DetailRow>
             <CopyableValue
-              label={t('connection.connectionType')}
+              label={t('connections.detail.connectionType')}
               value={[connection.metadata.type, connection.metadata.network]}
               displayName={`${connection.metadata.type}(${connection.metadata.network})`}
               prefix={['IN-TYPE', 'NETWORK']}
@@ -238,77 +238,77 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
             <Section title={t('connections.sections.network')}>
               {connection.metadata.host && (
                 <CopyableValue
-                  label={t('connection.host')}
+                  label={t('connections.detail.host')}
                   value={connection.metadata.host}
                   prefix={['DOMAIN', 'DOMAIN-SUFFIX']}
                 />
               )}
               {connection.metadata.sniffHost && (
                 <CopyableValue
-                  label={t('connection.sniffHost')}
+                  label={t('connections.detail.sniffHost')}
                   value={connection.metadata.sniffHost}
                   prefix={['DOMAIN', 'DOMAIN-SUFFIX']}
                 />
               )}
               {connection.metadata.destinationIP && (
                 <CopyableValue
-                  label={t('connection.destinationIP')}
+                  label={t('connections.detail.destinationIP')}
                   value={connection.metadata.destinationIP}
                   prefix={['IP-CIDR']}
                 />
               )}
               {connection.metadata.destinationGeoIP && connection.metadata.destinationGeoIP.length > 0 && (
                 <CopyableValue
-                  label={t('connection.destinationGeoIP')}
+                  label={t('connections.detail.destinationGeoIP')}
                   value={connection.metadata.destinationGeoIP}
                   prefix={['GEOIP']}
                 />
               )}
               {connection.metadata.destinationIPASN && (
                 <CopyableValue
-                  label={t('connection.destinationASN')}
+                  label={t('connections.detail.destinationASN')}
                   value={connection.metadata.destinationIPASN}
                   prefix={['IP-ASN']}
                 />
               )}
               {connection.metadata.sourceIP && (
                 <CopyableValue
-                  label={t('connection.sourceIP')}
+                  label={t('connections.detail.sourceIP')}
                   value={connection.metadata.sourceIP}
                   prefix={['SRC-IP-CIDR']}
                 />
               )}
               {connection.metadata.sourceGeoIP && connection.metadata.sourceGeoIP.length > 0 && (
                 <CopyableValue
-                  label={t('connection.sourceGeoIP')}
+                  label={t('connections.detail.sourceGeoIP')}
                   value={connection.metadata.sourceGeoIP}
                   prefix={['SRC-GEOIP']}
                 />
               )}
               {connection.metadata.sourceIPASN && (
                 <CopyableValue
-                  label={t('connection.sourceASN')}
+                  label={t('connections.detail.sourceASN')}
                   value={connection.metadata.sourceIPASN}
                   prefix={['SRC-IP-ASN']}
                 />
               )}
               {connection.metadata.sourcePort && (
                 <CopyableValue
-                  label={t('connection.sourcePort')}
+                  label={t('connections.detail.sourcePort')}
                   value={connection.metadata.sourcePort}
                   prefix={['SRC-PORT']}
                 />
               )}
               {connection.metadata.destinationPort && (
                 <CopyableValue
-                  label={t('connection.destinationPort')}
+                  label={t('connections.detail.destinationPort')}
                   value={connection.metadata.destinationPort}
                   prefix={['DST-PORT']}
                 />
               )}
               {connection.metadata.remoteDestination && (
                 <CopyableValue
-                  label={t('connection.remoteDestination')}
+                  label={t('connections.detail.remoteDestination')}
                   value={connection.metadata.remoteDestination}
                   prefix={['IP-CIDR']}
                 />
@@ -320,7 +320,7 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
           {connection.metadata.process && connection.metadata.type !== 'Inner' && (
             <Section title={t('connections.sections.process')}>
               <CopyableValue
-                label={t('connection.processName')}
+                label={t('connections.detail.processName')}
                 value={[
                   connection.metadata.process,
                   ...(connection.metadata.uid ? [connection.metadata.uid.toString()] : [])
@@ -330,7 +330,7 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
               />
               {connection.metadata.processPath && (
                 <CopyableValue
-                  label={t('connection.processPath')}
+                  label={t('connections.detail.processPath')}
                   value={connection.metadata.processPath}
                   prefix={['PROCESS-PATH']}
                 />
@@ -346,28 +346,28 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
             <Section title={t('connections.sections.inbound')}>
               {connection.metadata.inboundIP && (
                 <CopyableValue
-                  label={t('connection.inboundIP')}
+                  label={t('connections.detail.inboundIP')}
                   value={connection.metadata.inboundIP}
                   prefix={['SRC-IP-CIDR']}
                 />
               )}
               {connection.metadata.inboundPort !== '0' && (
                 <CopyableValue
-                  label={t('connection.inboundPort')}
+                  label={t('connections.detail.inboundPort')}
                   value={connection.metadata.inboundPort}
                   prefix={['SRC-PORT']}
                 />
               )}
               {connection.metadata.inboundName && (
                 <CopyableValue
-                  label={t('connection.inboundName')}
+                  label={t('connections.detail.inboundName')}
                   value={connection.metadata.inboundName}
                   prefix={['IN-NAME']}
                 />
               )}
               {connection.metadata.inboundUser && (
                 <CopyableValue
-                  label={t('connection.inboundUser')}
+                  label={t('connections.detail.inboundUser')}
                   value={connection.metadata.inboundUser}
                   prefix={['IN-USER']}
                 />
@@ -389,17 +389,17 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
                 />
               )}
               {connection.metadata.dnsMode && (
-                <DetailRow label={t('connection.dnsMode')}>
+                <DetailRow label={t('connections.detail.dnsMode')}>
                   {connection.metadata.dnsMode}
                 </DetailRow>
               )}
               {connection.metadata.specialProxy && (
-                <DetailRow label={t('connection.specialProxy')}>
+                <DetailRow label={t('connections.detail.specialProxy')}>
                   {connection.metadata.specialProxy}
                 </DetailRow>
               )}
               {connection.metadata.specialRules && (
-                <DetailRow label={t('connection.specialRule')}>
+                <DetailRow label={t('connections.detail.specialRule')}>
                   {connection.metadata.specialRules}
                 </DetailRow>
               )}

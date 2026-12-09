@@ -563,3 +563,40 @@
   z-index: -1;
   animation: sticky-header-settle 250ms ease-out forwards;
 }
+
+/* settings: a row a link points to flashes once */
+@keyframes settings-row-highlight {
+  0%,
+  60% {
+    background-color: color-mix(in oklab, var(--gradient-end-power-on) 22%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.settings-row-highlight {
+  animation: settings-row-highlight 1.8s ease-out;
+}
+
+/* settings: the shortcut field while it waits for keys */
+@keyframes settings-shortcut-recording {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--gradient-end-power-on) 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--gradient-end-power-on) 0%, transparent);
+  }
+}
+
+.settings-shortcut-recording {
+  animation: settings-shortcut-recording 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-row-highlight,
+  .settings-shortcut-recording {
+    animation: none;
+  }
+}

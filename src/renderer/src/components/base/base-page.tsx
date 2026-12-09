@@ -4,6 +4,7 @@ import WindowControls from '@renderer/components/window-controls'
 import React, { forwardRef, useImperativeHandle, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { ChevronLeft } from 'lucide-react'
+import { cn } from '@renderer/lib/utils'
 
 const sidebarPaths = new Set(['/home', '/profiles', '/proxies', '/connections', '/rules', '/logs', '/settings'])
 const isMac = platform === 'darwin'
@@ -19,7 +20,9 @@ interface Props {
 const BasePage = forwardRef<HTMLDivElement, Props>((props, ref) => {
   const location = useLocation()
   const navigate = useNavigate()
-  const isSubPage = !sidebarPaths.has(location.pathname)
+  // a settings section (/settings/core) is still the top-level settings page
+  const isSubPage =
+    !sidebarPaths.has(location.pathname) && !location.pathname.startsWith('/settings/')
 
   const contentRef = useRef<HTMLDivElement>(null)
   useImperativeHandle(ref, () => {
@@ -49,7 +52,12 @@ const BasePage = forwardRef<HTMLDivElement, Props>((props, ref) => {
           </div>
         </div>
       </div>
-      <div className="content h-[calc(100vh-57px)] overflow-y-auto custom-scrollbar">
+      <div
+        className={cn(
+          'content h-[calc(100vh-57px)] overflow-y-auto custom-scrollbar',
+          props.contentClassName
+        )}
+      >
         {props.children}
       </div>
     </div>

@@ -1884,8 +1884,7 @@ const EditRulesModal: React.FC<Props> = (props) => {
                   )}
                   {newRule.payload && newRule.type !== 'MATCH' && !isPayloadValid && (
                     <p className="text-[11px] text-destructive">
-                      {t('profile.editRules.expectedFormat') || 'Expected format'}:{' '}
-                      {getRuleExample(newRule.type)}
+                      {t('profile.editRules.expectedFormat', { example: getRuleExample(newRule.type) })}
                     </p>
                   )}
                 </div>
@@ -2060,7 +2059,7 @@ const EditRulesModal: React.FC<Props> = (props) => {
                       <div className="flex flex-col items-center justify-center h-full py-8 gap-2">
                         <Spinner className="size-8" />
                         <span className="text-sm text-muted-foreground">
-                          {t('common.loading') || 'Loading...'}
+                          {t('common.loading')}
                         </span>
                       </div>
                     ) : filteredRules.length === 0 ? (

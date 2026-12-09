@@ -17,6 +17,7 @@ import {
   checkCorePermission,
   checkElevateTask,
   installedCores,
+  isUserCancelled,
   manualGrantCorePermition,
   revokeCorePermission
 } from '@renderer/utils/ipc'
@@ -58,12 +59,8 @@ const PermissionModal: React.FC<Props> = (props) => {
       await action()
       onChange(false)
     } catch (e) {
-      // Ignore user-cancelled errors
-      const errorMsg = String(e)
-      if (
-        errorMsg.includes(t('common.cancel', { lng: 'zh-CN' })) ||
-        errorMsg.includes('UserCancelledError')
-      ) {
+      // A dismissed password prompt is not an error
+      if (isUserCancelled(e)) {
         // Fail silently; just refresh status
         await checkPermissions()
         return
@@ -87,12 +84,8 @@ const PermissionModal: React.FC<Props> = (props) => {
       }
       await checkPermissions()
     } catch (e) {
-      // Ignore user-cancelled errors
-      const errorMsg = String(e)
-      if (
-        errorMsg.includes(t('common.cancel', { lng: 'zh-CN' })) ||
-        errorMsg.includes('UserCancelledError')
-      ) {
+      // A dismissed password prompt is not an error
+      if (isUserCancelled(e)) {
         // Fail silently; just refresh status
         await checkPermissions()
         return
@@ -195,9 +188,7 @@ const PermissionModal: React.FC<Props> = (props) => {
                     <CardHeader className="px-4 pt-4 pb-0">
                       <div className="flex items-center justify-between w-full">
                         <div className="flex items-center gap-2">
-                          <h4 className="font-semibold text-base">
-                            {t('pages.mihomo.builtinStable')}
-                          </h4>
+                          <h4 className="font-semibold text-base">{t('settings.core.stable')}</h4>
                         </div>
                         <Badge className={`text-xs ${getStatusBadgeClass('mihomo')}`}>
                           {getStatusText('mihomo')}
@@ -235,9 +226,7 @@ const PermissionModal: React.FC<Props> = (props) => {
                       <CardHeader className="px-4 pt-4 pb-0">
                         <div className="flex items-center justify-between w-full">
                           <div className="flex items-center gap-2">
-                            <h4 className="font-semibold text-base">
-                              {t('pages.mihomo.builtinPreview')}
-                            </h4>
+                            <h4 className="font-semibold text-base">{t('settings.core.alpha')}</h4>
                           </div>
                           <Badge className={`text-xs ${getStatusBadgeClass('mihomo-alpha')}`}>
                             {getStatusText('mihomo-alpha')}

@@ -6,9 +6,6 @@ import Home from '@renderer/pages/home'
 // needed, so they no longer delay the first window; preloadPages fetches them once the window
 // is idle, so even a first visit does not wait.
 const pageLoaders = {
-  mihomo: () => import('@renderer/pages/mihomo'),
-  sysproxy: () => import('@renderer/pages/syspeoxy'),
-  tun: () => import('@renderer/pages/tun'),
   proxies: () => import('@renderer/pages/proxies'),
   rules: () => import('@renderer/pages/rules'),
   resources: () => import('@renderer/pages/resources'),
@@ -18,9 +15,6 @@ const pageLoaders = {
   settings: () => import('@renderer/pages/settings')
 }
 
-const Mihomo = lazy(pageLoaders.mihomo)
-const Sysproxy = lazy(pageLoaders.sysproxy)
-const Tun = lazy(pageLoaders.tun)
 const Proxies = lazy(pageLoaders.proxies)
 const Rules = lazy(pageLoaders.rules)
 const Resources = lazy(pageLoaders.resources)
@@ -39,9 +33,6 @@ export const preloadPages = (): (() => void) => {
     pageLoaders.settings,
     pageLoaders.logs,
     pageLoaders.rules,
-    pageLoaders.mihomo,
-    pageLoaders.sysproxy,
-    pageLoaders.tun,
     pageLoaders.resources
   ]
   let stopped = false
@@ -65,17 +56,18 @@ export const preloadPages = (): (() => void) => {
 }
 
 const routes = [
+  // the core, system proxy and TUN pages became sections of the settings page
   {
     path: '/mihomo',
-    element: <Mihomo />
+    element: <Navigate to="/settings/core" replace />
   },
   {
     path: '/sysproxy',
-    element: <Sysproxy />
+    element: <Navigate to="/settings/connection" replace />
   },
   {
     path: '/tun',
-    element: <Tun />
+    element: <Navigate to="/settings/connection" replace />
   },
   {
     path: '/proxies',
@@ -102,7 +94,7 @@ const routes = [
     element: <Profiles />
   },
   {
-    path: '/settings',
+    path: '/settings/:section?',
     element: <Settings />
   },
   {

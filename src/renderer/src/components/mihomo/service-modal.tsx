@@ -13,7 +13,7 @@ import { Spinner } from '@renderer/components/ui/spinner'
 import { Badge } from '@renderer/components/ui/badge'
 import { Card, CardContent } from '@renderer/components/ui/card'
 import { Separator } from '@renderer/components/ui/separator'
-import { serviceStatus, testServiceConnection } from '@renderer/utils/ipc'
+import { isUserCancelled, serviceStatus, testServiceConnection } from '@renderer/utils/ipc'
 import { t } from 'i18next'
 
 interface Props {
@@ -89,11 +89,8 @@ const ServiceModal: React.FC<Props> = (props) => {
       setStatus(result)
       await checkServiceConnection()
     } catch (e) {
-      const errorMsg = String(e)
-      if (
-        errorMsg.includes(t('common.cancel', { lng: 'zh-CN' })) ||
-        errorMsg.includes('UserCancelledError')
-      ) {
+      // A dismissed password prompt is not an error
+      if (isUserCancelled(e)) {
         const result = await serviceStatus()
         setStatus(result)
         await checkServiceConnection()

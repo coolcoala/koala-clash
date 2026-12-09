@@ -40,7 +40,7 @@ const CSSEditorModal: React.FC<Props> = (props) => {
         showCloseButton={false}
       >
         <DialogHeader className="app-drag pb-0">
-          <DialogTitle>{t('settings.appearance.editTheme')}</DialogTitle>
+          <DialogTitle>{t('settings.advanced.editTheme')}</DialogTitle>
         </DialogHeader>
         <div className="flex-1 min-h-0">
           <BaseEditor

@@ -96,6 +96,7 @@ import {
   getEffectiveGeo
 } from '../core/factory'
 import { getInterfaces } from '../sys/interface'
+import { getCurrentSSID } from '../sys/ssid'
 import { closeTrayIcon, copyEnv, setDockVisible, showTrayIcon, updateTrayIcon } from '../resolve/tray'
 import { registerShortcut } from '../resolve/shortcut'
 import {
@@ -125,7 +126,7 @@ import { getIconDataURL, getImageDataURL } from './icon'
 import { closeFloatingWindow, showContextMenu, showFloatingWindow } from '../resolve/floatingWindow'
 import { getAppName } from './appName'
 import { getUserAgent } from './userAgent'
-import { setLanguage } from './i18n'
+import { setLanguage, t } from './i18n'
 import { updateApplicationMenu } from '../resolve/menu'
 
 function ipcErrorWrapper<T>( // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -137,6 +138,11 @@ function ipcErrorWrapper<T>( // eslint-disable-next-line @typescript-eslint/no-e
       return await fn(...args)
     } catch (e) {
       if (e && typeof e === 'object') {
+        // the renderer tells a cancelled prompt from a failure by this flag, not by the
+        // translated message
+        if ('name' in e && e.name === 'UserCancelledError' && 'message' in e) {
+          return { invokeError: e.message, invokeCancelled: true }
+        }
         if ('message' in e) {
           return { invokeError: e.message }
         } else {
@@ -146,7 +152,7 @@ function ipcErrorWrapper<T>( // eslint-disable-next-line @typescript-eslint/no-e
       if (e instanceof Error || typeof e === 'string') {
         return { invokeError: e }
       }
-      return { invokeError: 'Unknown Error' }
+      return { invokeError: t('error.unknown') }
     }
   }
 }
@@ -266,6 +272,7 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('openUWPTool', ipcErrorWrapper(openUWPTool))
   ipcMain.handle('setupFirewall', ipcErrorWrapper(setupFirewall))
   ipcMain.handle('getInterfaces', getInterfaces)
+  ipcMain.handle('getCurrentSSID', ipcErrorWrapper(getCurrentSSID))
   ipcMain.handle('registerShortcut', (_e, oldShortcut, newShortcut, action) =>
     ipcErrorWrapper(registerShortcut)(oldShortcut, newShortcut, action)
   )

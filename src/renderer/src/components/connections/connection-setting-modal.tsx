@@ -71,7 +71,7 @@ const ConnectionSettingModal: React.FC<Props> = (props) => {
               </SelectContent>
             </Select>
           </SettingItem>
-          <SettingItem title={t('connection.showAppIcon')} divider>
+          <SettingItem title={t('pages.connections.showAppIcon')} divider>
             <Switch
               checked={displayIcon}
               onCheckedChange={(v) => {
@@ -80,7 +80,7 @@ const ConnectionSettingModal: React.FC<Props> = (props) => {
             />
           </SettingItem>
           {platform === 'darwin' && (
-            <SettingItem title={t('connection.showAppName')} divider>
+            <SettingItem title={t('pages.connections.showAppName')} divider>
               <Switch
                 checked={displayAppName}
                 onCheckedChange={(v) => {
@@ -89,12 +89,12 @@ const ConnectionSettingModal: React.FC<Props> = (props) => {
               />
             </SettingItem>
           )}
-          <SettingItem title={t('connection.refreshInterval')}>
+          <SettingItem title={t('pages.connections.refreshInterval')}>
             <InputGroup className="w-37.5">
               <InputGroupInput
                 type="number"
                 value={connectionInterval?.toString()}
-                placeholder={t('connection.refreshIntervalPlaceholder')}
+                placeholder={t('pages.connections.refreshIntervalPlaceholder')}
                 onChange={async (e) => {
                   let num = parseInt(e.target.value)
                   if (isNaN(num)) num = 500
@@ -104,7 +104,7 @@ const ConnectionSettingModal: React.FC<Props> = (props) => {
                 }}
               />
               <InputGroupAddon align="inline-end">
-                <InputGroupText>{t('connection.refreshIntervalUnit')}</InputGroupText>
+                <InputGroupText>{t('pages.connections.refreshIntervalUnit')}</InputGroupText>
               </InputGroupAddon>
             </InputGroup>
           </SettingItem>

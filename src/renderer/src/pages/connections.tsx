@@ -119,10 +119,10 @@ const Connections: React.FC = () => {
       { key: 'destinationPort', label: t('connections.detail.destinationPort') },
       { key: 'inboundIP', label: t('connections.detail.inboundIP') },
       { key: 'inboundPort', label: t('connections.detail.inboundPort') },
-      { key: 'uploadSpeed', label: t('pages.connections.uploadSpeed') },
-      { key: 'downloadSpeed', label: t('pages.connections.downloadSpeed') },
-      { key: 'upload', label: t('pages.connections.uploadAmount') },
-      { key: 'download', label: t('pages.connections.downloadAmount') },
+      { key: 'uploadSpeed', label: t('connections.uploadSpeed') },
+      { key: 'downloadSpeed', label: t('connections.downloadSpeed') },
+      { key: 'upload', label: t('connections.uploadAmount') },
+      { key: 'download', label: t('connections.downloadAmount') },
       { key: 'dscp', label: t('connections.detail.dscp') },
       { key: 'remoteDestination', label: t('connections.detail.remoteDestination') },
       { key: 'dnsMode', label: t('connections.detail.dnsMode') }
@@ -636,7 +636,7 @@ const Connections: React.FC = () => {
                     variant="ghost"
                     className={filter ? '' : 'opacity-0 pointer-events-none'}
                     disabled={!filter}
-                    aria-label="Clear filter"
+                    aria-label={t('pages.connections.clearFilter')}
                     onClick={() => setFilter('')}
                   >
                     <X className="text-base" />
@@ -689,7 +689,7 @@ const Connections: React.FC = () => {
                     variant="ghost"
                     className={filter ? '' : 'opacity-0 pointer-events-none'}
                     disabled={!filter}
-                    aria-label="Clear filter"
+                    aria-label={t('pages.connections.clearFilter')}
                     onClick={() => setFilter('')}
                   >
                     <X className="text-base" />
@@ -705,7 +705,10 @@ const Connections: React.FC = () => {
                       {t('pages.connections.tableColumns')}
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent className="w-64" aria-label="Column visibility">
+                  <DropdownMenuContent
+                    className="w-64"
+                    aria-label={t('pages.connections.tableColumns')}
+                  >
                     {columnOptions.map((option) => (
                       <DropdownMenuCheckboxItem
                         key={option.key}
@@ -728,18 +731,14 @@ const Connections: React.FC = () => {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="upload">{t('pages.connections.uploadAmount')}</SelectItem>
-                      <SelectItem value="download">
-                        {t('pages.connections.downloadAmount')}
-                      </SelectItem>
-                      <SelectItem value="uploadSpeed">
-                        {t('pages.connections.uploadSpeed')}
-                      </SelectItem>
+                      <SelectItem value="upload">{t('connections.uploadAmount')}</SelectItem>
+                      <SelectItem value="download">{t('connections.downloadAmount')}</SelectItem>
+                      <SelectItem value="uploadSpeed">{t('connections.uploadSpeed')}</SelectItem>
                       <SelectItem value="downloadSpeed">
-                        {t('pages.connections.downloadSpeed')}
+                        {t('connections.downloadSpeed')}
                       </SelectItem>
                       <SelectItem value="time">{t('pages.connections.time')}</SelectItem>
-                      <SelectItem value="process">{t('pages.connections.processName')}</SelectItem>
+                      <SelectItem value="process">{t('connections.detail.processName')}</SelectItem>
                     </SelectContent>
                   </Select>
                   <Button

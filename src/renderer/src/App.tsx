@@ -180,11 +180,9 @@ const App: React.FC = () => {
           title={t('modal.confirmQuit')}
           description={
             <div>
-              <p></p>
               <p className="text-sm text-gray-500 mt-2">{t('modal.quitWarning')}</p>
               <p className="text-sm text-gray-400 mt-1">
-                {t('modal.quickQuitHint')} {platform === 'darwin' ? '⌘Q' : 'Ctrl+Q'}{' '}
-                {t('modal.canQuitDirectly')}
+                {t('modal.quickQuitHint', { keys: platform === 'darwin' ? '⌘Q' : 'Ctrl+Q' })}
               </p>
             </div>
           }
@@ -204,12 +202,10 @@ const App: React.FC = () => {
           description={
             <div className="max-w-md">
               <p className="text-sm text-gray-600 mb-2">
-                {t('modal.nameLabel')}
-                {profileInstallData.name || t('common.unnamed')}
+                {t('modal.nameLabel', { name: profileInstallData.name || t('common.unnamed') })}
               </p>
               <p className="text-sm text-gray-600 mb-2 truncate">
-                {t('modal.linkLabel')}
-                {profileInstallData.url}
+                {t('modal.linkLabel', { url: profileInstallData.url })}
               </p>
               <p className="text-sm text-orange-500 mt-2 text-balance">
                 {t('modal.ensureTrustedSource')}

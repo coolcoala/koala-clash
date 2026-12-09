@@ -345,7 +345,14 @@ export const buildContextMenu = async (): Promise<Menu> => {
       ? [
           {
             type: 'submenu' as const,
-            label: `${t('tray.outboundMode')} (${mode === 'rule' ? t('tray.rule') : t('tray.global')})`,
+            label: t('tray.modeLabel', {
+              mode:
+                mode === 'rule'
+                  ? t('tray.rule')
+                  : mode === 'global'
+                    ? t('tray.global')
+                    : t('tray.direct')
+            }),
             submenu: [
               {
                 id: 'rule',

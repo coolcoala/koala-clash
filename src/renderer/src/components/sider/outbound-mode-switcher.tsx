@@ -58,7 +58,7 @@ const OutboundModeSwitcher: React.FC = () => {
   if (!mode) return null
 
   const modes = [
-    { value: 'rule' as const, icon: Route, label: t('sider.rules') },
+    { value: 'rule' as const, icon: Route, label: t('sider.ruleMode') },
     { value: 'global' as const, icon: Globe, label: t('common.global') }
   ]
 

@@ -307,7 +307,7 @@ const TrayMenuApp: React.FC = () => {
         : t('pages.home.disconnected')
 
   const modes = [
-    { value: 'rule' as const, icon: Route, label: t('sider.rules') },
+    { value: 'rule' as const, icon: Route, label: t('sider.ruleMode') },
     { value: 'global' as const, icon: Globe, label: t('common.global') }
   ]
 

@@ -63,7 +63,9 @@ export async function execWithElevation(command: string, args: string[]): Promis
       }
     } catch (error) {
       throw new Error(
-        `${t('error.windowsElevationFailed')}：${error instanceof Error ? error.message : String(error)}`
+        t('error.windowsElevationFailed', {
+          error: error instanceof Error ? error.message : String(error)
+        })
       )
     }
   } else if (process.platform === 'linux') {
@@ -71,7 +73,9 @@ export async function execWithElevation(command: string, args: string[]): Promis
       await execFilePromise('pkexec', [command, ...args])
     } catch (error) {
       throw new Error(
-        `${t('error.linuxElevationFailed')}：${error instanceof Error ? error.message : String(error)}`
+        t('error.linuxElevationFailed', {
+          error: error instanceof Error ? error.message : String(error)
+        })
       )
     }
   } else if (process.platform === 'darwin') {
@@ -83,7 +87,9 @@ export async function execWithElevation(command: string, args: string[]): Promis
       ])
     } catch (error) {
       throw new Error(
-        `${t('error.macosElevationFailed')}：${error instanceof Error ? error.message : String(error)}`
+        t('error.macosElevationFailed', {
+          error: error instanceof Error ? error.message : String(error)
+        })
       )
     }
   }

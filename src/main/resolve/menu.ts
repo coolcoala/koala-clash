@@ -189,7 +189,7 @@ export async function createApplicationMenu(): Promise<void> {
               type: 'info',
               title: t('menu.aboutApp'),
               message: 'Koala Clash',
-              detail: `${t('menu.version')}：${app.getVersion()}\n${t('menu.electronProxyTool')}`,
+              detail: t('menu.version', { version: app.getVersion() }),
               buttons: [t('menu.ok')]
             })
           }

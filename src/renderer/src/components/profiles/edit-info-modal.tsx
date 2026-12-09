@@ -182,7 +182,7 @@ const EditInfoModal: React.FC<Props> = (props) => {
                   <div className="flex items-center gap-2 text-xs text-success">
                     <Check className="size-3.5" />
                     {localFileName
-                      ? `${t('profile.fileSelected')}: ${localFileName}`
+                      ? t('profile.fileSelected', { name: localFileName })
                       : t('profile.blankSubscription')}
                   </div>
                 )}

@@ -120,7 +120,7 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
     if (localHash !== expectedHash) {
       await rm(path.join(dataDir(), file), { force: true })
       throw new Error(
-        `${t('error.sha256VerificationFailed')}：${t('error.localHash')} ${localHash} ${t('error.expectedHash')} ${expectedHash} ${t('error.mismatch')}`
+        t('error.updateChecksumMismatch', { local: localHash, expected: expectedHash })
       )
     }
 

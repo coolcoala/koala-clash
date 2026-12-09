@@ -11,9 +11,27 @@ export function onIpc<Args extends unknown[]>(
   return window.electron.ipcRenderer.on(channel, (_event, ...args) => listener(...(args as Args)))
 }
 
+// The user dismissed a password or UAC prompt. It prints as the bare message, like the strings the
+// other IPC errors are thrown as, so toasts that show `${e}` look the same.
+class UserCancelledError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UserCancelledError'
+  }
+
+  toString(): string {
+    return this.message
+  }
+}
+
+export function isUserCancelled(e: unknown): boolean {
+  return e instanceof UserCancelledError
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function ipcErrorWrapper(response: any): any {
-  if (typeof response === 'object' && 'invokeError' in response) {
+  if (typeof response === 'object' && response && 'invokeError' in response) {
+    if (response.invokeCancelled) throw new UserCancelledError(String(response.invokeError))
     throw response.invokeError
   } else {
     return response
@@ -398,6 +416,10 @@ export async function setupFirewall(): Promise<void> {
 
 export async function getInterfaces(): Promise<Record<string, NetworkInterfaceInfo[]>> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getInterfaces'))
+}
+
+export async function getCurrentSSID(): Promise<string | undefined> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getCurrentSSID'))
 }
 
 export async function setTitleBarOverlay(overlay: TitleBarOverlayOptions): Promise<void> {

@@ -110,7 +110,7 @@ const Profiles: React.FC = () => {
           const content = await readTextFile(path)
           await addProfileItemRef.current({ name: file.name, type: 'local', file: content })
         } catch (e) {
-          toast.error(tRef.current('pages.profiles.fileImportFailed') + e)
+          toast.error(tRef.current('pages.profiles.fileImportFailed', { error: String(e) }))
         }
       } else {
         toast.error(tRef.current('pages.profiles.unsupportedFileType'))

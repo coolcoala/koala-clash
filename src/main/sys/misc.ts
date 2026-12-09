@@ -17,8 +17,8 @@ import { t } from '../utils/i18n'
 
 export function getFilePath(ext: string[]): string[] | undefined {
   return dialog.showOpenDialogSync({
-    title: t('dialog.selectSubscriptionFile'),
-    filters: [{ name: `${ext} file`, extensions: ext }],
+    title: t('dialog.selectFile'),
+    filters: [{ name: ext.map((e) => e.toUpperCase()).join(', '), extensions: ext }],
     properties: ['openFile']
   })
 }

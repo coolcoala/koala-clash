@@ -178,7 +178,7 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
 
 export class ProfileEditsDroppedError extends Error {
   constructor(profileName: string) {
-    super(`${profileName}: ${t('error.profileEditsNotApplied')}`)
+    super(t('error.profileEditsNotApplied', { name: profileName }))
     this.name = 'ProfileEditsDroppedError'
   }
 }
@@ -291,7 +291,8 @@ export async function createProfile(
   let editsDropped = false
   const newItem = {
     id,
-    name: item.name || (item.type === 'remote' ? 'Remote File' : 'Local File'),
+    name:
+      item.name || (item.type === 'remote' ? t('ui.defaultRemoteName') : t('ui.defaultLocalName')),
     type: item.type,
     url: item.url,
     ua: item.ua,
@@ -327,15 +328,15 @@ export async function createProfile(
       } catch (error) {
         if (axios.isAxiosError(error)) {
           if (error.code === 'ECONNRESET' || error.code === 'ECONNABORTED') {
-            throw new Error(`${t('error.networkResetOrTimeout')}：${item.url}`)
+            throw new Error(t('error.networkResetOrTimeout', { url: item.url }))
           } else if (error.code === 'CERT_HAS_EXPIRED') {
-            throw new Error(`${t('error.serverCertExpired')}：${item.url}`)
+            throw new Error(t('error.serverCertExpired', { url: item.url }))
           } else if (error.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE') {
-            throw new Error(`${t('error.unableToVerifyCert')}：${item.url}`)
+            throw new Error(t('error.unableToVerifyCert', { url: item.url }))
           } else if (error.message.includes('Certificate verification failed')) {
-            throw new Error(`${t('error.certVerificationFailed')}：${item.url}`)
+            throw new Error(t('error.certVerificationFailed', { url: item.url }))
           } else {
-            throw new Error(`${t('error.requestFailed')}：${error.message}`)
+            throw new Error(t('error.requestFailed', { error: error.message }))
           }
         }
         throw error
