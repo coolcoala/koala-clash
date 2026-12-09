@@ -25,7 +25,7 @@ import {
   CreditCard
 } from 'lucide-react'
 import { SiTelegram } from 'react-icons/si'
-import EditInfoModal from '@renderer/components/profiles/edit-info-modal'
+import ImportProfileModal from '@renderer/components/profiles/import-profile-modal'
 import { Spinner } from '@renderer/components/ui/spinner'
 import { CharacterMorph } from '@renderer/components/ui/character-morph'
 import { calcTraffic } from '@renderer/utils/calc'
@@ -281,14 +281,9 @@ const Home: React.FC = () => {
             </button>
           </div>
           {showEditModal && editingItem && (
-            <EditInfoModal
+            <ImportProfileModal
               item={editingItem}
-              isCurrent={false}
-              updateProfileItem={async (item: ProfileItem) => {
-                await addProfileItem(item)
-                setShowEditModal(false)
-                setEditingItem(null)
-              }}
+              addProfile={(item) => addProfileItem(item, { throwOnError: true })}
               onClose={() => {
                 setShowEditModal(false)
                 setEditingItem(null)

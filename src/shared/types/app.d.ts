@@ -110,16 +110,23 @@ interface ProfileItem {
   id: string
   type: 'remote' | 'local'
   name: string
+  // the user named the profile, so the `profile-title` header no longer renames it
+  customName?: boolean
   url?: string // remote
   ua?: string // remote
   file?: string // local
-  verify?: boolean // remote
+  // minutes between automatic updates; 0 or autoUpdate: false means manual
   interval?: number
+  // minutes, from the subscription's `profile-update-interval` header
+  providerInterval?: number
+  // the user picked the interval in the app, so the header no longer replaces it
+  customInterval?: boolean
   home?: string
   homeName?: string
   updated?: number
   useProxy?: boolean
   extra?: SubscriptionUserInfo
+  // older versions: the interval came from the header (replaced by providerInterval on the next update)
   locked?: boolean
   autoUpdate?: boolean
   announce?: string

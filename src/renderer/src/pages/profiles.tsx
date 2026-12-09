@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { Button } from '@renderer/components/ui/button'
 import BasePage from '@renderer/components/base/base-page'
 import ProfileItem from '@renderer/components/profiles/profile-item'
-import EditInfoModal from '@renderer/components/profiles/edit-info-modal'
+import ImportProfileModal from '@renderer/components/profiles/import-profile-modal'
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import { readTextFile } from '@renderer/utils/ipc'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -190,12 +190,9 @@ const Profiles: React.FC = () => {
       }
     >
       {showEditModal && editingItem && (
-        <EditInfoModal
+        <ImportProfileModal
           item={editingItem}
-          isCurrent={editingItem.id === current}
-          updateProfileItem={async (item: ProfileItem) => {
-            await addProfileItem(item)
-          }}
+          addProfile={(item) => addProfileItem(item, { throwOnError: true })}
           onClose={() => {
             setShowEditModal(false)
             setEditingItem(null)

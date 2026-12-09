@@ -294,11 +294,12 @@ export async function createProfile(
     name:
       item.name || (item.type === 'remote' ? t('ui.defaultRemoteName') : t('ui.defaultLocalName')),
     type: item.type,
+    customName: item.customName || undefined,
     url: item.url,
     ua: item.ua,
-    verify: item.verify ?? true,
     autoUpdate: item.autoUpdate ?? true,
     interval: item.interval || 0,
+    customInterval: item.customInterval || undefined,
     useProxy: item.useProxy || false,
     updated: new Date().getTime()
   } as ProfileItem
@@ -374,7 +375,7 @@ export async function createProfile(
         k.toLowerCase().endsWith('profile-title')
       )
       if (profileTitleKey) {
-        newItem.name = decodeHeaderText(headers[profileTitleKey])
+        if (!newItem.customName) newItem.name = decodeHeaderText(headers[profileTitleKey])
       } else {
         const contentDispositionKey = Object.keys(headers).find((k) =>
           k.toLowerCase().endsWith('content-disposition')
@@ -399,9 +400,11 @@ export async function createProfile(
         k.toLowerCase().endsWith('profile-update-interval')
       )
       if (intervalKey) {
-        newItem.interval = parseInt(headers[intervalKey]) * 60
-        if (newItem.interval) {
-          newItem.locked = true
+        const minutes = parseInt(headers[intervalKey]) * 60
+        if (minutes > 0) {
+          newItem.providerInterval = minutes
+          // the provider's interval applies until the user picks their own
+          if (!newItem.customInterval) newItem.interval = minutes
         }
       }
       const userinfoKey = Object.keys(headers).find((k) =>
@@ -476,7 +479,7 @@ export async function createProfile(
         } catch {
           data = ''
         }
-      } else if (newItem.verify) {
+      } else {
         verifyProfileStr(data)
       }
       editsDropped = !(await saveDownloadedProfile(id, data))

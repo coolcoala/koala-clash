@@ -52,3 +52,13 @@ export const isValidListenAddress = (s: string | undefined): ValidationResult =>
   }
   return { ok: false, error: t('validation.invalidHostnameChars') }
 }
+
+// a subscription link: http or https only
+export const isHttpUrl = (url: string): boolean => {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'http:' || u.protocol === 'https:'
+  } catch {
+    return false
+  }
+}

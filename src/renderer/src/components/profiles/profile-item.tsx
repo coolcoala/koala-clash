@@ -12,7 +12,7 @@ import { calcTraffic } from '@renderer/utils/calc'
 import dayjs from 'dayjs'
 import React, { useEffect, useMemo, useState } from 'react'
 import EditFileModal from './edit-file-modal'
-import EditInfoModal from './edit-info-modal'
+import ProfileSettingsModal from './profile-settings-modal'
 import ConfirmModal from '@renderer/components/base/base-confirm'
 import { useNavigate } from 'react-router-dom'
 import { isDraftDirty, useRulesDraftStore } from '@renderer/store/rules-draft-store'
@@ -126,7 +126,7 @@ const ProfileItem: React.FC<Props> = (props) => {
   }, [info.type, extra, expired])
 
   const intervalLabel = useMemo(() => {
-    if (!info.interval || info.interval <= 0) return null
+    if (info.autoUpdate === false || !info.interval || info.interval <= 0) return null
     const hours = Math.floor(info.interval / 60)
     if (hours >= 24) {
       const days = Math.floor(hours / 24)
@@ -134,7 +134,7 @@ const ProfileItem: React.FC<Props> = (props) => {
     }
     if (hours > 0) return t('profile.hourShort', { count: hours })
     return t('profile.minuteShort', { count: info.interval })
-  }, [info.interval, t])
+  }, [info.autoUpdate, info.interval, t])
 
   const menuItems: MenuItem[] = useMemo(() => {
     const list: MenuItem[] = []
@@ -204,15 +204,20 @@ const ProfileItem: React.FC<Props> = (props) => {
   const profileName = (id: string): string =>
     profileConfig?.items?.find((item) => item.id === id)?.name ?? ''
 
+  // downloads the subscription again; the settings dialog passes the item it has just saved
+  const refresh = async (item: ProfileItem = info): Promise<void> => {
+    setUpdating(true)
+    try {
+      await addProfileItem(item)
+    } finally {
+      setUpdating(false)
+    }
+  }
+
   const onMenuAction = async (key: string): Promise<void> => {
     switch (key) {
       case 'update': {
-        setUpdating(true)
-        try {
-          await addProfileItem(info)
-        } finally {
-          setUpdating(false)
-        }
+        await refresh()
         break
       }
       case 'edit-info': {
@@ -310,11 +315,11 @@ const ProfileItem: React.FC<Props> = (props) => {
         />
       )}
       {openInfoEditor && (
-        <EditInfoModal
+        <ProfileSettingsModal
           item={info}
-          isCurrent={isCurrent}
           onClose={() => setOpenInfoEditor(false)}
           updateProfileItem={updateProfileItem}
+          refreshProfile={refresh}
         />
       )}
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

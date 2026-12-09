@@ -15,12 +15,17 @@ interface ProfileConfigContextType {
   profileConfig: ProfileConfig | undefined
   setProfileConfig: (config: ProfileConfig) => Promise<void>
   mutateProfileConfig: () => void
-  addProfileItem: (item: Partial<ProfileItem>) => Promise<void>
+  addProfileItem: (item: Partial<ProfileItem>, options?: AddProfileOptions) => Promise<void>
   updateProfileItem: (item: ProfileItem) => Promise<void>
   removeProfileItem: (id: string) => Promise<void>
   changeCurrentProfile: (id: string) => Promise<void>
   hwidLimitError: string | null
   clearHwidLimitError: () => void
+}
+
+interface AddProfileOptions {
+  // the caller shows the error itself; a device limit still opens its own dialog
+  throwOnError?: boolean
 }
 
 const ProfileConfigContext = createContext<ProfileConfigContextType | undefined>(undefined)
@@ -53,12 +58,17 @@ export const ProfileConfigProvider: React.FC<{ children: ReactNode }> = ({ child
     }
   }
 
-  const addProfileItem = async (item: Partial<ProfileItem>): Promise<void> => {
+  const addProfileItem = async (
+    item: Partial<ProfileItem>,
+    options?: AddProfileOptions
+  ): Promise<void> => {
     try {
       await add(item)
     } catch (e) {
       if (`${e}`.includes('HWID_LIMIT')) {
         setHwidLimitErrorFromMessage(`${e}`)
+      } else if (options?.throwOnError) {
+        throw e
       } else {
         toast.error(`${e}`)
       }
