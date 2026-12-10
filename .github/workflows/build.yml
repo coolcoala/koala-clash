@@ -213,74 +213,7 @@ jobs:
   release:
     if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && github.event.inputs.version != '')
     needs: [build]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: '0'
-          fetch-tags: 'true'
-
-      - name: Update Version
-        run: |
-          INPUT_VERSION="${{ github.event.inputs.version }}"
-          CLEAN_VERSION=$(echo "$INPUT_VERSION" | sed 's/^v//')
-          if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "Invalid version format: $INPUT_VERSION"
-            exit 1
-          fi
-          jq --arg version "$CLEAN_VERSION" '.version = $version' package.json > tmp.json && mv tmp.json package.json
-
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git config --global user.name "github-actions[bot]"
-          git add package.json
-          git commit -m "update version to $CLEAN_VERSION"
-          git push
-
-      - name: Install Dependencies and Updater
-        run: |
-          npm install -g pnpm
-          SKIP_PREPARE=1 pnpm install
-          pnpm updater
-
-      - uses: actions/download-artifact@v4
-        with:
-          path: bin/
-          merge-multiple: true
-
-      # The service installs an update only if its SHA-256 is listed here
-      - name: Checksums
-        run: cd bin/dist && sha256sum [Kk]oala?[Cc]lash* > ../../sha256sums.txt
-
-      - name: Delete Current
-        uses: 8Mi-Tech/delete-release-assets-action@main
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ github.event.inputs.version != '' && github.event.inputs.version || github.ref }}
-          deleteOnlyFromDrafts: false
-
-      - name: Publish Release
-        if: success()
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.event.inputs.version != '' && github.event.inputs.version || github.ref }}
-          body_path: changelog.md
-          files: |
-            latest.yml
-            sha256sums.txt
-            bin/dist/*
-
-      - name: Telegram Alert
-        if: success()
-        env:
-          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
-          GROUP_ID: ${{ secrets.TELEGRAM_TO_GROUP }}
-          CHANNEL_ID: ${{ secrets.TELEGRAM_TO_CHANNEL }}
-        run: pnpm telegram
-
-  aur:
-    needs: [release]
-    uses: ./.github/workflows/aur-publish.yml
+    uses: ./.github/workflows/release.yml
     with:
-      tag: ${{ github.event.inputs.version != '' && github.event.inputs.version || github.ref_name }}
+      version: ${{ github.event.inputs.version != '' && github.event.inputs.version || github.ref_name }}
     secrets: inherit

@@ -1,0 +1,105 @@
+name: Release
+
+permissions:
+  contents: write
+  actions: read
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: 'Tag version to release'
+        required: true
+        type: string
+  # Re-release the installers of a finished Build run without rebuilding them
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Tag version to release (e.g. 1.7.0)'
+        required: true
+        type: string
+      run_id:
+        description: 'ID of the Build run whose artifacts to release'
+        required: true
+        type: string
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: '0'
+          fetch-tags: 'true'
+
+      - name: Update Version
+        run: |
+          INPUT_VERSION="${{ inputs.version }}"
+          CLEAN_VERSION=$(echo "$INPUT_VERSION" | sed 's/^v//')
+          if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid version format: $INPUT_VERSION"
+            exit 1
+          fi
+          jq --arg version "$CLEAN_VERSION" '.version = $version' package.json > tmp.json && mv tmp.json package.json
+
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git config --global user.name "github-actions[bot]"
+          git add package.json
+          if git diff --cached --quiet; then
+            echo "package.json is already at $CLEAN_VERSION"
+          else
+            git commit -m "update version to $CLEAN_VERSION"
+            git push
+          fi
+
+      - name: Install Dependencies and Updater
+        run: |
+          npm install -g pnpm
+          SKIP_PREPARE=1 pnpm install
+          pnpm updater
+
+      # Called from Build: artifacts of this run. Dispatched by hand: artifacts of run_id.
+      - uses: actions/download-artifact@v4
+        with:
+          path: bin/
+          merge-multiple: true
+          run-id: ${{ inputs.run_id || github.run_id }}
+          github-token: ${{ inputs.run_id && github.token || '' }}
+
+      # The service installs an update only if its SHA-256 is listed here
+      - name: Checksums
+        run: cd bin/dist && sha256sum [Kk]oala?[Cc]lash* > ../../sha256sums.txt
+
+      - name: Delete Current
+        uses: 8Mi-Tech/delete-release-assets-action@main
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          tag: ${{ inputs.version }}
+          deleteOnlyFromDrafts: false
+
+      - name: Publish Release
+        if: success()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          body_path: changelog.md
+          files: |
+            latest.yml
+            sha256sums.txt
+            bin/dist/*
+
+      - name: Telegram Alert
+        if: success()
+        env:
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          GROUP_ID: ${{ secrets.TELEGRAM_TO_GROUP }}
+          CHANNEL_ID: ${{ secrets.TELEGRAM_TO_CHANNEL }}
+        run: pnpm telegram
+
+  aur:
+    needs: [release]
+    uses: ./.github/workflows/aur-publish.yml
+    with:
+      tag: ${{ inputs.version }}
+    secrets: inherit
