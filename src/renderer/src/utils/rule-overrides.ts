@@ -1,4 +1,5 @@
-import yaml from 'js-yaml'
+import { dump } from 'js-yaml'
+import { loadYaml } from './yaml'
 
 // The rules editor's model of a profile's rule file (profiles/<id>.rules.yaml):
 //   prepend: rules put before the profile's own ("N,RULE" puts one at position N)
@@ -112,7 +113,7 @@ export const collectTargets = (profile: unknown): string[] => {
 }
 
 export const parseOverrides = (text: string): RuleOverrides => {
-  const data = yaml.load(text) as Record<string, unknown> | null | undefined
+  const data = loadYaml(text) as Record<string, unknown> | null | undefined
   if (data !== null && data !== undefined && (typeof data !== 'object' || Array.isArray(data))) {
     throw new Error('not a mapping')
   }
@@ -251,7 +252,7 @@ export const toOverrides = (data: RulesDraftData): RuleOverrides => {
 }
 
 export const serializeOverrides = (data: RulesDraftData): string =>
-  yaml.dump(toOverrides(data), { lineWidth: -1 })
+  dump(toOverrides(data), { lineWidth: -1 })
 
 // Older files could put own rules after the profile's closing MATCH, where the core never
 // reaches them. The editor shows them above «everything else», so they are pinned there.

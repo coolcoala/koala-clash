@@ -20,6 +20,7 @@ import { useDelayResults } from './hooks/use-delay-results'
 import { getProviderName, testProxiesDelay } from './utils/delay-test'
 import { useAppConfig } from './hooks/use-app-config'
 import { useControledMihomoConfig } from './hooks/use-controled-mihomo-config'
+import { useMixedPort } from './hooks/use-mixed-port'
 import { calcTraffic } from './utils/calc'
 import {
   changeCurrentProfile,
@@ -105,7 +106,8 @@ const TrayMenuApp: React.FC = () => {
 
   const coreProblem = coreState?.status === 'error'
   const connected = !coreProblem && isConnectionOn(appConfig, controledMihomoConfig)
-  const switchBlocked = !coreProblem && isConnectionSwitchBlocked(appConfig, controledMihomoConfig)
+  const mixedPort = useMixedPort(profileConfig?.current)
+  const switchBlocked = !coreProblem && isConnectionSwitchBlocked(appConfig, mixedPort)
   const [switching, setSwitching] = useState<'connecting' | 'disconnecting' | null>(null)
   const [pendingProfile, setPendingProfile] = useState<string | null>(null)
   const [testingGroups, setTestingGroups] = useState<ReadonlySet<string>>(new Set())
@@ -187,6 +189,7 @@ const TrayMenuApp: React.FC = () => {
       await setConnectionEnabled(enable, {
         appConfig,
         controledMihomoConfig,
+        mixedPort,
         patchAppConfig,
         patchControledMihomoConfig
       })
@@ -306,12 +309,7 @@ const TrayMenuApp: React.FC = () => {
     { value: 'global' as const, icon: Globe, label: t('common.global') }
   ]
 
-  const emptyText =
-    profiles.length === 0
-      ? t('pages.profiles.emptyTitle')
-      : mode === 'direct'
-        ? t('sider.directMode')
-        : t('common.noData')
+  const emptyText = profiles.length === 0 ? t('pages.profiles.emptyTitle') : t('common.noData')
 
   return (
     <div
@@ -368,7 +366,7 @@ const TrayMenuApp: React.FC = () => {
               The thumb shares the first button's grid cell, so it has the very same box. Sizes
               inside are multiples of 4px, whole device pixels at 125%, 150% and 175%: with a 2px
               inset Windows at 125% drew the thumb 3px from the top and 2px from the bottom */}
-          {globalModeAllowed && mode && mode !== 'direct' && profiles.length > 0 && (
+          {globalModeAllowed && mode && profiles.length > 0 && (
             <div
               role="radiogroup"
               className="grid shrink-0 grid-cols-2 rounded-lg border border-stroke bg-foreground/5 p-1"

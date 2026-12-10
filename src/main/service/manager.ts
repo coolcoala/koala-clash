@@ -4,6 +4,7 @@ import { t } from '../utils/i18n'
 import { KeyManager } from './key'
 import { initServiceAPI, getServiceAxios, ping, test, isServiceAuthError } from './api'
 import { getAppConfig, patchAppConfig } from '../config'
+import { decryptString, SecretUnavailableError, type DecryptedString } from '../utils/encrypt'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 
@@ -19,17 +20,38 @@ export async function initKeyManager(): Promise<KeyManager> {
   keyManager = new KeyManager()
 
   const config = await getAppConfig()
-  if (config.serviceAuthKey) {
+  let stored: DecryptedString = { value: '', shouldReEncrypt: false }
+  try {
+    stored = await decryptString(config.serviceAuthKey ?? '')
+  } catch (e) {
+    if (e instanceof SecretUnavailableError) {
+      // A new pair would replace the one the service knows, and only an elevated reinstall
+      // restores it: run unsigned this time and read the stored pair on the next launch
+      initServiceAPI(keyManager)
+      return keyManager
+    }
+    // Unreadable for good: a new pair below
+  }
+
+  let restored = false
+  if (stored.value) {
     try {
-      const [publicKey, privateKey] = config.serviceAuthKey.split(':')
+      const [publicKey, privateKey] = stored.value.split(':')
       if (publicKey && privateKey) {
         keyManager.setKeyPair(publicKey, privateKey)
-        initServiceAPI(keyManager)
-        return keyManager
+        restored = true
       }
     } catch {
       // ignore
     }
+  }
+  if (restored) {
+    initServiceAPI(keyManager)
+    if (stored.shouldReEncrypt) {
+      // The old ciphertext still decrypts, so a failed write only postpones this
+      await patchAppConfig({ serviceAuthKey: stored.value }).catch(() => {})
+    }
+    return keyManager
   }
 
   const keyPair = keyManager.generateKeyPair()
@@ -164,7 +186,8 @@ export async function initService(): Promise<void> {
     throw new Error(
       t('error.serviceInitFailed', {
         error: error instanceof Error ? error.message : String(error)
-      })
+      }),
+      { cause: error }
     )
   }
 
@@ -185,7 +208,8 @@ export async function installService(): Promise<void> {
     throw new Error(
       t('error.serviceInstallFailed', {
         error: error instanceof Error ? error.message : String(error)
-      })
+      }),
+      { cause: error }
     )
   }
 }
@@ -204,7 +228,8 @@ export async function uninstallService(): Promise<void> {
     throw new Error(
       t('error.serviceUninstallFailed', {
         error: error instanceof Error ? error.message : String(error)
-      })
+      }),
+      { cause: error }
     )
   }
 }
@@ -221,7 +246,8 @@ export async function startService(): Promise<void> {
     throw new Error(
       t('error.serviceStartFailed', {
         error: error instanceof Error ? error.message : String(error)
-      })
+      }),
+      { cause: error }
     )
   }
 }
@@ -238,7 +264,8 @@ export async function stopService(): Promise<void> {
     throw new Error(
       t('error.serviceStopFailed', {
         error: error instanceof Error ? error.message : String(error)
-      })
+      }),
+      { cause: error }
     )
   }
 }
@@ -255,7 +282,8 @@ export async function restartService(): Promise<void> {
     throw new Error(
       t('error.serviceRestartFailed', {
         error: error instanceof Error ? error.message : String(error)
-      })
+      }),
+      { cause: error }
     )
   }
 }

@@ -42,6 +42,8 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   notarize: false
+  # Electron 44+ runs on macOS 13+; the pkg's Installer refuses older systems instead of installing an app that won't start
+  minimumSystemVersion: '13.0'
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
     - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
@@ -51,6 +53,8 @@ mac:
 pkg:
   allowAnywhere: false
   allowCurrentUserHome: false
+  # Always /Applications, which pkg-scripts rely on; left unset, pkgbuild's default changes with the build host's macOS
+  isRelocatable: false
   # background:
   #   alignment: bottomleft
   #   file: build/background.png

@@ -52,6 +52,8 @@ i18n
     resources,
     lng: savedLanguage,
     fallbackLng: 'en-US',
+    // An empty string is a deliberate "no text" (en-US mainModeHint); i18next 27 would show the key
+    returnEmptyString: true,
     interpolation: {
       escapeValue: false
     },

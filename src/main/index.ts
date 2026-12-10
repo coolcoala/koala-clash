@@ -23,7 +23,6 @@ import { initProfileUpdater } from './core/profileUpdater'
 import { existsSync, writeFileSync } from 'fs'
 import { appendFile } from 'fs/promises'
 import { exePath, isPortable, logPath, taskDir } from './utils/dirs'
-import { showFloatingWindow } from './resolve/floatingWindow'
 import { getAppConfigSync } from './config/app'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './utils/elevation'
 import { t } from './utils/i18n'
@@ -130,7 +129,7 @@ if (
         writeFileSync(path.join(taskDir(), 'param.txt'), 'empty')
       }
       if (!existsSync(path.join(taskDir(), 'koala-clash-run.exe'))) {
-        throw new Error('koala-clash-run.exe not found')
+        throw new Error('koala-clash-run.exe not found', { cause: createError })
       } else {
         execSync('%SystemRoot%\\System32\\schtasks.exe /run /tn koala-clash-run')
       }
@@ -346,7 +345,7 @@ app.whenReady().then(async () => {
   if (elevationDeclinedByArg && !appConfig.elevationDeclined) {
     await declineElevation()
   }
-  const { showFloatingWindow: showFloating = false, disableTray = false } = appConfig
+  const { disableTray = false } = appConfig
   registerIpcMainHandlers()
   if (!(await prepareService())) {
     app.exit()
@@ -396,9 +395,6 @@ app.whenReady().then(async () => {
 
   const uiTasks: Promise<void>[] = [initShortcut()]
 
-  if (showFloating) {
-    uiTasks.push(Promise.resolve(showFloatingWindow()))
-  }
   if (!disableTray) {
     uiTasks.push(createTray())
   }

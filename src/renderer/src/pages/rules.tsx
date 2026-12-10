@@ -124,17 +124,13 @@ const RulesView: React.FC = () => {
           </Button>
         </div>
       )}
-      {mode && mode !== 'rule' && (
+      {mode === 'global' && (
         <div
           role="status"
           className="mx-2 mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
         >
           <TriangleAlert className="size-4 shrink-0 text-warning" />
-          <span className="min-w-0 flex-1">
-            {mode === 'global'
-              ? t('pages.rules.globalModeNotice')
-              : t('pages.rules.directModeNotice')}
-          </span>
+          <span className="min-w-0 flex-1">{t('pages.rules.globalModeNotice')}</span>
           <Button size="xs" variant="outline" onClick={() => setMode('rule')}>
             {t('pages.rules.switchToRuleMode')}
           </Button>

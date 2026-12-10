@@ -10,21 +10,18 @@ import { Group, IconAction, Row, Section } from '../ui'
 
 type ShortcutAction =
   | 'showWindowShortcut'
-  | 'showFloatingWindowShortcut'
   | 'triggerTunShortcut'
   | 'triggerSysProxyShortcut'
   | 'ruleModeShortcut'
   | 'globalModeShortcut'
-  | 'directModeShortcut'
   | 'quitWithoutCoreShortcut'
   | 'restartAppShortcut'
 
-// The verb sits in the group title, so each row is a short noun
+// Where the rows share a verb, it sits in the group title and each row is a short noun
 const groups: { title: string; items: ShortcutAction[] }[] = [
-  { title: 'showOrHide', items: ['showWindowShortcut', 'showFloatingWindowShortcut'] },
   { title: 'toggle', items: ['triggerTunShortcut', 'triggerSysProxyShortcut'] },
-  { title: 'proxyMode', items: ['ruleModeShortcut', 'globalModeShortcut', 'directModeShortcut'] },
-  { title: 'app', items: ['quitWithoutCoreShortcut', 'restartAppShortcut'] }
+  { title: 'proxyMode', items: ['ruleModeShortcut', 'globalModeShortcut'] },
+  { title: 'app', items: ['showWindowShortcut', 'quitWithoutCoreShortcut', 'restartAppShortcut'] }
 ]
 const allActions = groups.flatMap((g) => g.items)
 

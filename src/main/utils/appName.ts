@@ -1,7 +1,7 @@
 import fs from 'fs'
 import { readFile } from 'fs/promises'
 import path from 'path'
-import plist from 'plist'
+import { parse as parsePlist } from 'plist'
 import { execFile } from 'child_process'
 import { promisify } from 'util'
 import { findBestAppPath, isIOSApp } from './icon'
@@ -48,7 +48,7 @@ async function lookupAppName(appPath: string): Promise<string> {
 }
 
 async function readBundleName(plistPath: string): Promise<string> {
-  const parsed = plist.parse(await readFile(plistPath, 'utf-8')) as Record<string, unknown>
+  const parsed = parsePlist(await readFile(plistPath, 'utf-8')) as Record<string, unknown>
   return (parsed.CFBundleDisplayName as string) || (parsed.CFBundleName as string) || ''
 }
 

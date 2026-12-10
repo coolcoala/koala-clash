@@ -36,9 +36,7 @@ interface AppConfig {
   connectionTableColumnWidths?: Record<string, number>
   connectionTableSortColumn?: string
   connectionTableSortDirection?: 'asc' | 'desc'
-  spinFloatingIcon?: boolean
   disableTray?: boolean
-  showFloatingWindow?: boolean
   autoLightweight?: boolean
   autoLightweightDelay?: number
   autoLightweightMode?: 'core' | 'tray'
@@ -70,12 +68,10 @@ interface AppConfig {
   trayLeftClick?: TrayClickAction
   trayRightClick?: TrayClickAction
   showWindowShortcut?: string
-  showFloatingWindowShortcut?: string
   triggerSysProxyShortcut?: string
   triggerTunShortcut?: string
   ruleModeShortcut?: string
   globalModeShortcut?: string
-  directModeShortcut?: string
   restartAppShortcut?: string
   quitWithoutCoreShortcut?: string
   onlyActiveDevice?: boolean

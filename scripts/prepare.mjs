@@ -3,7 +3,6 @@ import fs from 'fs'
 import AdmZip from 'adm-zip'
 import path from 'path'
 import zlib from 'zlib'
-import { extract } from 'tar'
 import { execSync } from 'child_process'
 
 const cwd = process.cwd()
@@ -170,25 +169,6 @@ async function resolveSidecar(binInfo) {
       zip.extractAllTo(tempDir, true)
       fs.renameSync(tempExe, sidecarPath)
       console.log(`[INFO]: "${name}" unzip finished`)
-    } else if (zipFile.endsWith('.tgz')) {
-      // tgz
-      fs.mkdirSync(tempDir, { recursive: true })
-      await extract({
-        cwd: tempDir,
-        file: tempZip
-      })
-      const files = fs.readdirSync(tempDir)
-      console.log(`[DEBUG]: "${name}" files in tempDir:`, files)
-      const extractedFile = files.find((file) => file.startsWith('虚空终端-'))
-      if (extractedFile) {
-        const extractedFilePath = path.join(tempDir, extractedFile)
-        fs.renameSync(extractedFilePath, sidecarPath)
-        console.log(`[INFO]: "${name}" file renamed to "${sidecarPath}"`)
-        execSync(`chmod 755 ${sidecarPath}`)
-        console.log(`[INFO]: "${name}" chmod binary finished`)
-      } else {
-        throw new Error(`Expected file not found in ${tempDir}`)
-      }
     } else {
       // gz
       const readStream = fs.createReadStream(tempZip)

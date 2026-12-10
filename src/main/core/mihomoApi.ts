@@ -5,7 +5,6 @@ import WebSocket from 'ws'
 import { customTrayWindow, tray } from '../resolve/tray'
 import { calcTraffic } from '../utils/calc'
 import { getRuntimeConfig } from './factory'
-import { floatingWindow } from '../resolve/floatingWindow'
 import { mihomoIpcPath } from '../utils/dirs'
 import { createServiceWebSocket, createSignedServiceAxios } from '../service/api'
 import { safeSend } from '../utils/safeSend'
@@ -189,7 +188,6 @@ const resolveProviderProxies = async (
 
 export const mihomoGroups = async (): Promise<ControllerMixedGroup[]> => {
   const { mode = 'rule' } = await getControledMihomoConfig()
-  if (mode === 'direct') return []
   const [proxies, runtime] = await Promise.all([mihomoProxies(), getRuntimeConfig()])
 
   const serverDescriptionMap = new Map<string, string>()
@@ -430,7 +428,6 @@ const mihomoTraffic = async (): Promise<void> => {
             `${calcTraffic(json.down)}/s`.padStart(9)
         )
       }
-      safeSend(floatingWindow, 'mihomoTraffic', json)
       // The tray menu window stays alive while hidden, it only needs the numbers while shown
       if (customTrayWindow?.isVisible()) {
         safeSend(customTrayWindow, 'mihomoTraffic', json)

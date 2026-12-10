@@ -47,7 +47,6 @@ export default {
     showRawText: 'Show raw text',
     locateCurrentNode: 'Scroll to the selected server',
     delayTest: 'Test latency',
-    directMode: 'Direct mode',
     ruleMode: 'Rule'
   },
 
@@ -191,7 +190,6 @@ export default {
       direct: 'Direct',
       reject: 'Blocked',
       globalModeNotice: 'Global mode: rules are not applied now',
-      directModeNotice: 'Direct mode: rules are not applied now',
       switchToRuleMode: 'Switch to rule mode',
       privateNetworks: 'Private networks',
       port: 'port {{port}}',
@@ -483,39 +481,30 @@ export default {
       clickConnect: 'Connect or disconnect',
       dockIcon: 'Dock icon',
       noWayToOpen:
-        'The window will open only by launching the app again or with a <goto>shortcut</goto>',
-      floating: 'Floating window',
-      floatingHint:
-        'Shows traffic speed above other windows. If it flickers, turn off <goto>GPU acceleration</goto>',
-      spinIcon: 'Spin the icon faster with more traffic'
+        'The window will open only by launching the app again or with a <goto>shortcut</goto>'
     },
     shortcuts: {
       title: 'Shortcuts',
       hint:
         'Shortcuts work even when the window is hidden. While recording, Esc cancels and Backspace clears the shortcut',
       groups: {
-        showOrHide: 'Show or hide',
         toggle: 'Turn on or off',
         proxyMode: 'Proxy mode',
         app: 'App'
       },
-      showWindowShortcut: 'Main window',
-      showFloatingWindowShortcut: 'Floating window',
+      showWindowShortcut: 'Show or hide the window',
       triggerTunShortcut: 'TUN',
       triggerSysProxyShortcut: 'System proxy',
       ruleModeShortcut: 'Rule',
       globalModeShortcut: 'Global',
-      directModeShortcut: 'Direct',
       quitWithoutCoreShortcut: 'Quit, keep core running',
       restartAppShortcut: 'Restart',
       full: {
-        showWindowShortcut: 'Show or hide the main window',
-        showFloatingWindowShortcut: 'Show or hide the floating window',
+        showWindowShortcut: 'Show or hide the window',
         triggerTunShortcut: 'Turn TUN on or off',
         triggerSysProxyShortcut: 'Turn the system proxy on or off',
         ruleModeShortcut: 'Rule mode',
         globalModeShortcut: 'Global mode',
-        directModeShortcut: 'Direct mode',
         quitWithoutCoreShortcut: 'Quit, keep core running',
         restartAppShortcut: 'Restart the app'
       },
@@ -550,22 +539,41 @@ export default {
       servicePortable: 'Not in the portable version',
       serviceMode: 'System service',
       task: 'Scheduled task',
-      taskHint: 'Needed for TUN without UAC prompts',
       taskOn: 'Created',
-      taskOff: 'Not created',
+      taskOff: 'Not created. Koala Clash will restart as administrator and create it',
       permission: 'Core permissions',
-      permissionHint: 'Needed for TUN',
       permissionOn: 'Granted',
-      permissionOff: 'Not granted',
-      manage: 'Manage',
+      permissionOff: "Not granted, so TUN won't work",
+      checking: 'Checking…',
       service: {
         running: 'Running',
-        stopped: 'Stopped',
-        'not-installed': 'Not installed',
-        unknown: 'Unknown'
+        stopped: "Stopped, so TUN won't work",
+        'not-installed': "Not installed, so TUN won't work",
+        'need-init': 'No access',
+        unknown: 'Not responding'
+      },
+      serviceAction: {
+        install: 'Install',
+        init: 'Grant access',
+        start: 'Start',
+        restart: 'Restart',
+        stop: 'Stop',
+        uninstall: 'Remove service'
+      },
+      serviceMore: 'More service actions',
+      uninstallTitle: 'Remove the service?',
+      uninstallDescription: "TUN won't work without it",
+      uninstallConfirm: 'Remove',
+      taskCreate: 'Create',
+      taskDelete: 'Delete',
+      grant: 'Grant',
+      revoke: 'Revoke',
+      rightsOf: {
+        mihomo: 'Stable build permissions',
+        'mihomo-alpha': 'Alpha build permissions'
       },
       serviceDone: {
-        init: 'Service initialized',
+        init: 'Access to the service granted',
         install: 'Service installed',
         uninstall: 'Service removed',
         start: 'Service started',
@@ -687,53 +695,6 @@ export default {
   },
 
   mihomo: {
-    permissionModal: {
-      taskScheduleStatus: 'Scheduled task',
-      checking: 'Checking…',
-      checkingEllipsis: 'Checking…',
-      registered: 'Created',
-      unregistered: 'Not created',
-      unknown: 'Unknown',
-      taskScheduleNote1: 'The task starts Koala Clash with administrator rights',
-      taskScheduleNote2: 'The core then runs with administrator rights, without UAC prompts',
-      taskScheduleNote3: 'Without the task, some features need administrator rights',
-      authorized: 'Granted',
-      unauthorized: 'Not granted',
-      revokeAuthorization: 'Revoke permissions',
-      authorizeCore: 'Grant permissions',
-      grantNote1: 'The core gets the system permissions it needs',
-      grantNote2: 'TUN needs them',
-      unregisterTaskSchedule: 'Delete task',
-      registerTaskSchedule: 'Create task'
-    },
-    serviceModal: {
-      title: 'Koala Clash service',
-      serviceStatus: 'Service status',
-      connectionStatus: 'Connection status',
-      checking: 'Checking…',
-      checkingEllipsis: 'Checking…',
-      running: 'Running',
-      stopped: 'Stopped',
-      notInstalled: 'Not installed',
-      needInit: 'Needs initialization',
-      unknownStatus: 'Unknown',
-      connected: 'Connected',
-      disconnected: 'Disconnected',
-      connectionChecking: 'Checking…',
-      connectionCheckingEllipsis: 'Checking…',
-      unknown: 'Unknown',
-      description1: 'Changes system proxy settings and manages the core with system rights',
-      description2: 'Without it, some advanced features are unavailable',
-      description3:
-        'The service is in early development: only installing and managing it works for now',
-      description4: 'Bug reports about the service are not accepted yet',
-      installService: 'Install service',
-      init: 'Initialize',
-      restart: 'Restart',
-      stop: 'Stop',
-      start: 'Start',
-      uninstall: 'Uninstall'
-    },
     interfaceModal: {
       title: 'Network interfaces'
     }
@@ -863,7 +824,7 @@ export default {
     sortDefault: 'Default',
     sortDelay: 'Latency',
     sortName: 'Name',
-    disconnectOnSwitch: 'Close connections when switching servers or modes',
+    disconnectOnSwitch: 'Close connections when switching servers',
     expandProxyGroups: 'Expand groups by default',
     pingDisplay: 'Show latency as',
     pingDisplayNumber: 'Number',
@@ -874,11 +835,6 @@ export default {
 
   sysproxy: {
     pacEditorTitle: 'Edit PAC script'
-  },
-
-  notifications: {
-    taskScheduleManagement: 'Scheduled task',
-    coreAuthManagement: 'Core permissions'
   },
 
   guide: {

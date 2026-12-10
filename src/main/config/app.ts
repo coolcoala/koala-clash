@@ -4,7 +4,7 @@ import { parseYaml, stringifyYaml } from '../utils/yaml'
 import { deepMerge } from '../utils/merge'
 import { defaultConfig } from '../utils/template'
 import { readFileSync, existsSync } from 'fs'
-import { encryptString, decryptString, isEncrypted } from '../utils/encrypt'
+import { encryptString, isEncrypted } from '../utils/encrypt'
 
 let appConfig: AppConfig
 let writePromise: Promise<void> = Promise.resolve()
@@ -45,30 +45,28 @@ async function safeWriteConfig(content: string): Promise<void> {
   }
 }
 
-function decryptConfig(config: AppConfig): AppConfig {
+// Secrets stay encrypted in memory and are decrypted where they are used (decryptString), since
+// safeStorage only decrypts once the app is ready. A value stored in plain text is not trusted.
+function dropPlainSecrets(config: AppConfig): AppConfig {
   const result = { ...config }
 
   for (const field of ENCRYPTED_FIELDS) {
     const value = result[field]
-    if (value && typeof value === 'string') {
-      if (!isEncrypted(value)) {
-        ;(result[field] as string) = ''
-      } else {
-        ;(result[field] as string) = decryptString(value)
-      }
+    if (value && typeof value === 'string' && !isEncrypted(value)) {
+      ;(result[field] as string) = ''
     }
   }
 
   return result
 }
 
-function encryptConfig(config: AppConfig): AppConfig {
+async function encryptConfig(config: AppConfig): Promise<AppConfig> {
   const result = { ...config }
 
   for (const field of ENCRYPTED_FIELDS) {
     const value = result[field]
     if (value && typeof value === 'string') {
-      ;(result[field] as string) = encryptString(value)
+      ;(result[field] as string) = await encryptString(value)
     }
   }
 
@@ -82,9 +80,9 @@ export async function getAppConfig(force = false): Promise<AppConfig> {
       const parsed = parseYaml<AppConfig>(data)
       if (!parsed || !isValidConfig(parsed)) {
         const backup = await readFile(`${appConfigPath()}.backup`, 'utf-8')
-        appConfig = decryptConfig(parseYaml<AppConfig>(backup))
+        appConfig = dropPlainSecrets(parseYaml<AppConfig>(backup))
       } else {
-        appConfig = decryptConfig(parsed)
+        appConfig = dropPlainSecrets(parsed)
       }
     } catch (e) {
       appConfig = defaultConfig
@@ -99,7 +97,7 @@ export async function patchAppConfig(patch: Partial<AppConfig>): Promise<void> {
   writePromise = (async () => {
     await previousPromise
     appConfig = deepMerge(appConfig, patch)
-    await safeWriteConfig(stringifyYaml(encryptConfig(appConfig)))
+    await safeWriteConfig(stringifyYaml(await encryptConfig(appConfig)))
   })()
   await writePromise
 }
@@ -109,7 +107,7 @@ export function getAppConfigSync(): AppConfig {
     const raw = readFileSync(appConfigPath(), 'utf-8')
     const data = parseYaml<AppConfig>(raw)
     if (typeof data === 'object' && data !== null) {
-      return decryptConfig(data)
+      return dropPlainSecrets(data)
     }
     return defaultConfig
   } catch (e) {

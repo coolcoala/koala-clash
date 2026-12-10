@@ -1,4 +1,4 @@
-type OutboundMode = 'rule' | 'global' | 'direct'
+type OutboundMode = 'rule' | 'global'
 type LogLevel = 'info' | 'debug' | 'warning' | 'error' | 'silent'
 type SysProxyMode = 'auto' | 'manual'
 type AppTheme = 'system' | 'light' | 'dark'

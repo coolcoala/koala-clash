@@ -26,7 +26,7 @@ import { triggerSysProxy } from '../sys/sysproxy'
 import { quitWithoutCore } from '../core/manager'
 import { getCoreState } from '../core/status'
 import { mihomoHotReloadConfig } from '../core/mihomoApi'
-import { floatingWindow } from './floatingWindow'
+import { getMixedPort } from '../core/factory'
 import { is } from '@electron-toolkit/utils'
 import { join } from 'path'
 import { applyTheme } from './theme'
@@ -215,7 +215,9 @@ async function toggleConnection(): Promise<void> {
     proxyMode = false,
     onlyActiveDevice = false
   } = await getAppConfig()
-  const { tun, 'mixed-port': mixedPort } = await getControledMihomoConfig()
+  const { tun } = await getControledMihomoConfig()
+  // The port that applies: the subscription's own unless one is set in the app settings
+  const mixedPort = await getMixedPort()
   const { enable: writeSysProxy = true, mode: sysProxyMode } = sysProxy || {}
   const tunEnabled = tun?.enable ?? false
   try {
@@ -240,8 +242,6 @@ async function toggleConnection(): Promise<void> {
     }
     mainWindow?.webContents.send('appConfigUpdated')
     mainWindow?.webContents.send('controledMihomoConfigUpdated')
-    floatingWindow?.webContents.send('appConfigUpdated')
-    floatingWindow?.webContents.send('controledMihomoConfigUpdated')
     await updateTrayIcon()
   } catch {
     // ignore
@@ -367,12 +367,7 @@ export const buildContextMenu = async (): Promise<Menu> => {
           {
             type: 'submenu' as const,
             label: t('tray.modeLabel', {
-              mode:
-                mode === 'rule'
-                  ? t('tray.rule')
-                  : mode === 'global'
-                    ? t('tray.global')
-                    : t('tray.direct')
+              mode: mode === 'global' ? t('tray.global') : t('tray.rule')
             }),
             submenu: [
               {

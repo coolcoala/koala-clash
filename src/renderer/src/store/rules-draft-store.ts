@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import yaml from 'js-yaml'
+import { loadYaml } from '@renderer/utils/yaml'
 import { getProfileParseStr, getRuleStr } from '@renderer/utils/ipc'
 import { RuleScope, ruleScopeOf } from '../../../shared/rule-check'
 import {
@@ -81,7 +81,7 @@ export const useRulesDraftStore = create<RulesDraftStore>((set, get) => ({
     let next: RulesDraft
     try {
       fileText = await getRuleStr(profileId)
-      const profile = yaml.load(await getProfileParseStr(profileId))
+      const profile = loadYaml(await getProfileParseStr(profileId))
       const profileLines = parseProfileRuleLines(profile)
       const providers = (profile as Record<string, unknown> | null)?.['rule-providers']
       const data = pinBeforeMatch(buildDraftData(profileLines, parseOverrides(fileText)))

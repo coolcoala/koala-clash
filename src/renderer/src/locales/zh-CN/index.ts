@@ -90,7 +90,6 @@ export default {
     showRawText: '显示原始文本',
     locateCurrentNode: '定位到当前节点',
     delayTest: '延迟测试',
-    directMode: '直连模式',
     ruleMode: '规则'
   },
 
@@ -229,7 +228,6 @@ export default {
       direct: '直连',
       reject: '拦截',
       globalModeNotice: '全局模式：分流规则当前不生效',
-      directModeNotice: '直连模式：分流规则当前不生效',
       switchToRuleMode: '切换到规则模式',
       privateNetworks: '局域网',
       port: '端口 {{port}}',
@@ -508,37 +506,29 @@ export default {
       clickWindow: '显示或隐藏窗口',
       clickConnect: '连接或断开连接',
       dockIcon: '程序坞图标',
-      noWayToOpen: '之后只能再次打开应用，或使用<goto>快捷键</goto>打开窗口',
-      floating: '悬浮窗',
-      floatingHint: '在所有窗口之上显示网速。如果闪烁，请关闭<goto>GPU 加速</goto>',
-      spinIcon: '图标随网速旋转'
+      noWayToOpen: '之后只能再次打开应用，或使用<goto>快捷键</goto>打开窗口'
     },
     shortcuts: {
       title: '快捷键',
       hint: '窗口隐藏时也有效。Esc 取消输入，Backspace 删除快捷键。',
       groups: {
-        showOrHide: '显示或隐藏',
         toggle: '开启或关闭',
         proxyMode: '代理模式',
         app: '应用'
       },
-      showWindowShortcut: '主窗口',
-      showFloatingWindowShortcut: '悬浮窗',
+      showWindowShortcut: '显示或隐藏窗口',
       triggerTunShortcut: 'TUN',
       triggerSysProxyShortcut: '系统代理',
       ruleModeShortcut: '规则',
       globalModeShortcut: '全局',
-      directModeShortcut: '直连',
       quitWithoutCoreShortcut: '退出并保留内核',
       restartAppShortcut: '重启',
       full: {
-        showWindowShortcut: '显示或隐藏主窗口',
-        showFloatingWindowShortcut: '显示或隐藏悬浮窗',
+        showWindowShortcut: '显示或隐藏窗口',
         triggerTunShortcut: '开启或关闭 TUN',
         triggerSysProxyShortcut: '开启或关闭系统代理',
         ruleModeShortcut: '规则模式',
         globalModeShortcut: '全局模式',
-        directModeShortcut: '直连模式',
         quitWithoutCoreShortcut: '退出并保留内核',
         restartAppShortcut: '重启应用'
       },
@@ -573,22 +563,41 @@ export default {
       servicePortable: '便携版不可用',
       serviceMode: '系统服务',
       task: '任务计划',
-      taskHint: '使用 TUN 时免去 UAC 弹窗',
       taskOn: '已创建',
-      taskOff: '未创建',
+      taskOff: '未创建。Koala Clash 将以管理员身份重启并创建任务',
       permission: '内核权限',
-      permissionHint: '使用 TUN 需要此权限',
       permissionOn: '已授权',
-      permissionOff: '未授权',
-      manage: '管理',
+      permissionOff: '未授权，无法使用 TUN',
+      checking: '检查中…',
       service: {
         running: '运行中',
-        stopped: '已停止',
-        'not-installed': '未安装',
-        unknown: '未知'
+        stopped: '已停止，无法使用 TUN',
+        'not-installed': '未安装，无法使用 TUN',
+        'need-init': '无权访问',
+        unknown: '无响应'
+      },
+      serviceAction: {
+        install: '安装',
+        init: '授权访问',
+        start: '启动',
+        restart: '重启',
+        stop: '停止',
+        uninstall: '卸载服务'
+      },
+      serviceMore: '更多服务操作',
+      uninstallTitle: '卸载服务？',
+      uninstallDescription: '卸载后将无法使用 TUN',
+      uninstallConfirm: '卸载',
+      taskCreate: '创建',
+      taskDelete: '删除',
+      grant: '授权',
+      revoke: '撤销',
+      rightsOf: {
+        mihomo: '稳定版权限',
+        'mihomo-alpha': '预览版权限'
       },
       serviceDone: {
-        init: '服务初始化成功',
+        init: '已获得服务访问权限',
         install: '服务安装成功',
         uninstall: '服务卸载成功',
         start: '服务启动成功',
@@ -710,52 +719,6 @@ export default {
   },
 
   mihomo: {
-    permissionModal: {
-      taskScheduleStatus: '任务计划状态',
-      checking: '检查中',
-      checkingEllipsis: '检查中…',
-      registered: '已创建',
-      unregistered: '未创建',
-      unknown: '未知',
-      taskScheduleNote1: '任务计划会以管理员权限启动 Koala Clash',
-      taskScheduleNote2: '可以让内核以管理员权限运行，无需每次 UAC 提示',
-      taskScheduleNote3: '删除任务后，部分功能可能需要手动以管理员身份运行',
-      authorized: '已授权',
-      unauthorized: '未授权',
-      revokeAuthorization: '撤销授权',
-      authorizeCore: '授权内核',
-      grantNote1: '授权后内核将获得必要的系统权限',
-      grantNote2: '可以使用 TUN 等高级网络功能',
-      unregisterTaskSchedule: '删除任务',
-      registerTaskSchedule: '创建任务'
-    },
-    serviceModal: {
-      title: 'Koala Clash 服务管理',
-      serviceStatus: '服务状态',
-      connectionStatus: '连接状态',
-      checking: '检查中',
-      checkingEllipsis: '检查中…',
-      running: '运行中',
-      stopped: '已停止',
-      notInstalled: '未安装',
-      needInit: '需要初始化',
-      unknownStatus: '未知状态',
-      connected: '已连接',
-      disconnected: '未连接',
-      connectionChecking: '检测中',
-      connectionCheckingEllipsis: '检测中…',
-      unknown: '未知',
-      description1: '为系统代理设置和内核进程管理提供管理员权限',
-      description2: '未安装状态下部分高级功能将无法使用',
-      description3: '暂未支持全部功能，目前仅支持安装以及管理服务本身',
-      description4: '暂时不要报告问题',
-      installService: '安装服务',
-      init: '初始化',
-      restart: '重启',
-      stop: '停止',
-      start: '启动',
-      uninstall: '卸载'
-    },
     interfaceModal: {
       title: '网络信息'
     }
@@ -889,11 +852,6 @@ export default {
 
   sysproxy: {
     pacEditorTitle: '编辑 PAC 脚本'
-  },
-
-  notifications: {
-    taskScheduleManagement: '任务计划管理',
-    coreAuthManagement: '内核授权管理'
   },
 
   trayMenu: {

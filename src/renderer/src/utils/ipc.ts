@@ -312,7 +312,7 @@ export async function revokeCorePermission(cores?: ('mihomo' | 'mihomo-alpha')[]
 }
 
 export async function serviceStatus(): Promise<
-  'running' | 'stopped' | 'not-installed' | 'unknown'
+  'running' | 'stopped' | 'not-installed' | 'unknown' | 'need-init'
 > {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('serviceStatus'))
 }
@@ -473,18 +473,6 @@ export async function closeMainWindow(): Promise<void> {
 
 export async function triggerMainWindow(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('triggerMainWindow'))
-}
-
-export async function showFloatingWindow(): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('showFloatingWindow'))
-}
-
-export async function closeFloatingWindow(): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('closeFloatingWindow'))
-}
-
-export async function showContextMenu(): Promise<void> {
-  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('showContextMenu'))
 }
 
 export async function openFile(id: string): Promise<void> {

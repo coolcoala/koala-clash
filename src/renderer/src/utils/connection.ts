@@ -3,6 +3,8 @@ import { mihomoHotReloadConfig, triggerSysProxy, updateTrayIcon } from '@rendere
 interface ConnectionDeps {
   appConfig?: AppConfig
   controledMihomoConfig?: Partial<MihomoConfig>
+  // the port that applies (useMixedPort), undefined while unknown
+  mixedPort: number | undefined
   patchAppConfig: (value: Partial<AppConfig>) => Promise<void>
   patchControledMihomoConfig: (value: Partial<MihomoConfig>) => Promise<void>
 }
@@ -17,22 +19,23 @@ export function isConnectionOn(
 
 // A manual system proxy points at the mixed port, so with that port closed there is nothing to turn on
 export function isConnectionSwitchBlocked(
-  appConfig?: AppConfig,
-  controledMihomoConfig?: Partial<MihomoConfig>
+  appConfig: AppConfig | undefined,
+  mixedPort: number | undefined
 ): boolean {
   const { mainSwitchMode = 'tun', sysProxy } = appConfig || {}
   const { enable: writeSysProxy = true, mode } = sysProxy || {}
-  return (
-    mainSwitchMode === 'sysproxy' &&
-    writeSysProxy &&
-    mode == 'manual' &&
-    controledMihomoConfig?.['mixed-port'] == 0
-  )
+  return mainSwitchMode === 'sysproxy' && writeSysProxy && mode == 'manual' && mixedPort === 0
 }
 
 // The main switch of the home screen and the tray menu
 export async function setConnectionEnabled(enable: boolean, deps: ConnectionDeps): Promise<void> {
-  const { appConfig, controledMihomoConfig, patchAppConfig, patchControledMihomoConfig } = deps
+  const {
+    appConfig,
+    controledMihomoConfig,
+    mixedPort,
+    patchAppConfig,
+    patchControledMihomoConfig
+  } = deps
   const {
     mainSwitchMode = 'tun',
     sysProxy,
@@ -46,7 +49,7 @@ export async function setConnectionEnabled(enable: boolean, deps: ConnectionDeps
       await patchControledMihomoConfig({ tun: { enable: true } })
       await mihomoHotReloadConfig()
     } else {
-      if (isConnectionSwitchBlocked(appConfig, controledMihomoConfig)) return
+      if (isConnectionSwitchBlocked(appConfig, mixedPort)) return
       await patchAppConfig({ proxyMode: true })
       await mihomoHotReloadConfig()
       if (writeSysProxy) {
@@ -69,7 +72,6 @@ export async function setConnectionEnabled(enable: boolean, deps: ConnectionDeps
       await mihomoHotReloadConfig()
     }
   }
-  window.electron.ipcRenderer.send('updateFloatingWindow')
   window.electron.ipcRenderer.send('updateTrayMenu')
   await updateTrayIcon()
 }

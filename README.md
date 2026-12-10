@@ -57,7 +57,7 @@ src/
 ├── main/               # Electron main process
 │   ├── core/           # Mihomo core management
 │   ├── config/         # Configuration management
-│   ├── resolve/        # Tray, shortcuts, auto-updater, floating window
+│   ├── resolve/        # Tray, shortcuts, auto-updater
 │   ├── sys/            # System integration (sysproxy, autorun)
 │   └── utils/          # Utilities
 ├── renderer/           # React frontend

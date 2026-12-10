@@ -75,11 +75,13 @@ export async function execWithElevation(command: string, args: string[]): Promis
       }
     } catch (error) {
       // Recognised as a dismissed prompt by the callers, as on macOS
-      if ((error as { code?: unknown }).code === UAC_CANCELLED) throw new Error('User canceled')
+      if ((error as { code?: unknown }).code === UAC_CANCELLED)
+        throw new Error('User canceled', { cause: error })
       throw new Error(
         t('error.windowsElevationFailed', {
           error: error instanceof Error ? error.message : String(error)
-        })
+        }),
+        { cause: error }
       )
     }
   } else if (process.platform === 'linux') {
@@ -89,7 +91,8 @@ export async function execWithElevation(command: string, args: string[]): Promis
       throw new Error(
         t('error.linuxElevationFailed', {
           error: error instanceof Error ? error.message : String(error)
-        })
+        }),
+        { cause: error }
       )
     }
   } else if (process.platform === 'darwin') {
@@ -103,7 +106,8 @@ export async function execWithElevation(command: string, args: string[]): Promis
       throw new Error(
         t('error.macosElevationFailed', {
           error: error instanceof Error ? error.message : String(error)
-        })
+        }),
+        { cause: error }
       )
     }
   }

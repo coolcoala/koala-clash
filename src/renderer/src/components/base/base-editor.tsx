@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as monaco from 'monaco-editor'
-import MonacoEditor, { MonacoDiffEditor } from 'react-monaco-editor'
-import { configureMonacoYaml } from 'monaco-yaml'
+import { configureMonacoYaml, type MonacoYaml, type MonacoYamlOptions } from 'monaco-yaml'
 import metaSchemaCn from '@renderer/assets/schemas/meta-json-scheme-cn.json'
 import metaSchemaEn from '@renderer/assets/schemas/meta-json-scheme-en.json'
 import metaSchemaRu from '@renderer/assets/schemas/meta-json-scheme-ru.json'
@@ -38,6 +37,8 @@ const resolveSchemaLocale = (lng: string | undefined): SchemaLocale => {
 
 let pacExtraLibConfigured = false
 let configuredLocale: SchemaLocale | null = null
+// monaco-yaml allows one configured instance: a locale change updates it
+let monacoYaml: MonacoYaml | null = null
 
 const monacoInitialization = (): void => {
   const locale = resolveSchemaLocale(i18n.language)
@@ -47,7 +48,7 @@ const monacoInitialization = (): void => {
   const appendSuffixDescription = t('editor.schema.appendSuffix')
   const forceOverrideDescription = t('editor.schema.forceOverride')
 
-  configureMonacoYaml(monaco, {
+  const yamlOptions: MonacoYamlOptions = {
     validate: true,
     enableSchemaRequest: true,
     schemas: [
@@ -104,7 +105,12 @@ const monacoInitialization = (): void => {
         }
       }
     ]
-  })
+  }
+  if (monacoYaml) {
+    void monacoYaml.update(yamlOptions)
+  } else {
+    monacoYaml = configureMonacoYaml(monaco, yamlOptions)
+  }
 
   if (!pacExtraLibConfigured) {
     monaco.languages.typescript.javascriptDefaults.addExtraLib(pac, 'pac.d.ts')
@@ -113,9 +119,14 @@ const monacoInitialization = (): void => {
   configuredLocale = locale
 }
 
+// *.clash.yaml models get the mihomo schema from monaco-yaml
+const modelUri = (prefix: string, language: Language): monaco.Uri =>
+  monaco.Uri.parse(`${prefix}${nanoid()}.${language === 'yaml' ? 'clash' : ''}.${language}`)
+
 export const BaseEditor: React.FC<Props> = (props) => {
   const { theme, systemTheme } = useTheme()
   const trueTheme = theme === 'system' ? systemTheme : theme
+  const themeName = trueTheme?.includes('light') ? 'vs' : 'vs-dark'
   const {
     value,
     originalValue,
@@ -124,9 +135,17 @@ export const BaseEditor: React.FC<Props> = (props) => {
     language,
     onChange
   } = props
+  const isDiff = originalValue !== undefined
 
-  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor>(undefined)
-  const diffEditorRef = useRef<monaco.editor.IStandaloneDiffEditor>(undefined)
+  const containerRef = useRef<HTMLDivElement>(null)
+  const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | monaco.editor.IStandaloneDiffEditor>(
+    null
+  )
+  // The edited model: the modified side in a diff
+  const modelRef = useRef<monaco.editor.ITextModel>(null)
+  const originalModelRef = useRef<monaco.editor.ITextModel>(null)
+  // Set while the value prop is written into the model, so it doesn't come back through onChange
+  const applyingValueRef = useRef(false)
 
   const [schemaLocale, setSchemaLocale] = useState<SchemaLocale>(() =>
     resolveSchemaLocale(i18n.language)
@@ -143,105 +162,131 @@ export const BaseEditor: React.FC<Props> = (props) => {
     }
   }, [])
 
-  const editorWillMount = (): void => {
-    monacoInitialization()
-  }
-
-  const editorDidMount = (editor: monaco.editor.IStandaloneCodeEditor): void => {
-    editorRef.current = editor
-
-    const uri = monaco.Uri.parse(`${nanoid()}.${language === 'yaml' ? 'clash' : ''}.${language}`)
-    const model = monaco.editor.createModel(value, language, uri)
-    editorRef.current.setModel(model)
-  }
-  const diffEditorDidMount = (editor: monaco.editor.IStandaloneDiffEditor): void => {
-    diffEditorRef.current = editor
-
-    const originalUri = monaco.Uri.parse(
-      `original-${nanoid()}.${language === 'yaml' ? 'clash' : ''}.${language}`
-    )
-    const modifiedUri = monaco.Uri.parse(
-      `modified-${nanoid()}.${language === 'yaml' ? 'clash' : ''}.${language}`
-    )
-    const originalModel = monaco.editor.createModel(originalValue || '', language, originalUri)
-    const modifiedModel = monaco.editor.createModel(value, language, modifiedUri)
-    diffEditorRef.current.setModel({
-      original: originalModel,
-      modified: modifiedModel
-    })
-  }
-
-  const options = {
-    tabSize: ['yaml', 'javascript', 'json'].includes(language) ? 2 : 4, // Set indentation by language.
-    minimap: {
-      enabled: document.documentElement.clientWidth >= 1500 // Show minimap scrollbar above a width threshold.
-    },
-    mouseWheelZoom: true, // Hold Ctrl + wheel to zoom.
-    readOnly: readOnly, // Read-only mode.
-    renderValidationDecorations: 'on' as 'off' | 'on' | 'editable', // Show validation in read-only mode.
-    quickSuggestions: {
-      strings: true, // Suggestions for strings.
-      comments: true, // Suggestions for comments.
-      other: true // Suggestions for other items.
-    },
-    fontFamily: `Maple Mono NF CN,Fira Code, JetBrains Mono, Roboto Mono, "Source Code Pro", Consolas, Menlo, Monaco, monospace, "Courier New", "Apple Color Emoji", "Noto Color Emoji"`,
-    fontLigatures: true, // Enable ligatures.
-    smoothScrolling: true, // Disable smooth scrolling when animations are off.
-    pixelRatio: window.devicePixelRatio, // Use device pixel ratio.
-    renderSideBySide: diffRenderSideBySide, // Side-by-side diff.
-    glyphMargin: false, // Disable glyph margin.
-    folding: true, // Enable code folding.
-    scrollBeyondLastLine: false, // Prevent scrolling past last line.
-    automaticLayout: true, // Auto layout.
-    wordWrap: 'on' as const, // Word wrap.
-    // Performance options when animations are disabled.
-    cursorBlinking: 'blink' as const, // Disable cursor blinking.
-    cursorSmoothCaretAnimation: 'off' as const, // Disable caret animation.
-    scrollbar: {
-      useShadows: true, // Disable scrollbar shadows.
-      verticalScrollbarSize: 14, // Reduce scrollbar size.
-      horizontalScrollbarSize: 14
-    },
-    suggest: {
-      insertMode: 'insert' as const, // Simplify suggestion insert mode.
-      showIcons: true // Disable suggestion icons to reduce rendering.
-    },
-    hover: {
-      enabled: true, // Disable hover tooltips.
-      delay: 300
-    }
-  }
-
-  if (originalValue !== undefined) {
-    return (
-      <MonacoDiffEditor
-        key={schemaLocale}
-        language={language}
-        original={originalValue}
-        value={value}
-        height="100%"
-        theme={trueTheme?.includes('light') ? 'vs' : 'vs-dark'}
-        options={options}
-        editorWillMount={editorWillMount}
-        editorDidMount={diffEditorDidMount}
-        editorWillUnmount={(): void => {}}
-        onChange={onChange}
-      />
-    )
-  }
-
-  return (
-    <MonacoEditor
-      key={schemaLocale}
-      language={language}
-      value={value}
-      height="100%"
-      theme={trueTheme?.includes('light') ? 'vs' : 'vs-dark'}
-      options={options}
-      editorWillMount={editorWillMount}
-      editorDidMount={editorDidMount}
-      editorWillUnmount={(): void => {}}
-      onChange={onChange}
-    />
+  const options = useMemo(
+    () => ({
+      tabSize: ['yaml', 'javascript', 'json'].includes(language) ? 2 : 4, // Set indentation by language.
+      minimap: {
+        enabled: document.documentElement.clientWidth >= 1500 // Show minimap scrollbar above a width threshold.
+      },
+      mouseWheelZoom: true, // Hold Ctrl + wheel to zoom.
+      readOnly: readOnly, // Read-only mode.
+      renderValidationDecorations: 'on' as 'off' | 'on' | 'editable', // Show validation in read-only mode.
+      quickSuggestions: {
+        strings: true, // Suggestions for strings.
+        comments: true, // Suggestions for comments.
+        other: true // Suggestions for other items.
+      },
+      fontFamily: `Maple Mono NF CN,Fira Code, JetBrains Mono, Roboto Mono, "Source Code Pro", Consolas, Menlo, Monaco, monospace, "Courier New", "Apple Color Emoji", "Noto Color Emoji"`,
+      fontLigatures: true, // Enable ligatures.
+      smoothScrolling: true, // Disable smooth scrolling when animations are off.
+      renderSideBySide: diffRenderSideBySide, // Side-by-side diff.
+      glyphMargin: false, // Disable glyph margin.
+      folding: true, // Enable code folding.
+      scrollBeyondLastLine: false, // Prevent scrolling past last line.
+      automaticLayout: true, // Auto layout.
+      wordWrap: 'on' as const, // Word wrap.
+      // Performance options when animations are disabled.
+      cursorBlinking: 'blink' as const, // Disable cursor blinking.
+      cursorSmoothCaretAnimation: 'off' as const, // Disable caret animation.
+      scrollbar: {
+        useShadows: true, // Disable scrollbar shadows.
+        verticalScrollbarSize: 14, // Reduce scrollbar size.
+        horizontalScrollbarSize: 14
+      },
+      suggest: {
+        insertMode: 'insert' as const, // Simplify suggestion insert mode.
+        showIcons: true // Disable suggestion icons to reduce rendering.
+      },
+      hover: {
+        enabled: true, // Disable hover tooltips.
+        delay: 300
+      }
+    }),
+    [language, readOnly, diffRenderSideBySide]
   )
+
+  // The editor reads these when it is created and on every change, so they are kept current here
+  const latestRef = useRef({ value, originalValue, onChange, themeName, options })
+  useLayoutEffect(() => {
+    latestRef.current = { value, originalValue, onChange, themeName, options }
+  })
+
+  // The editor and its models live as long as the language, the diff mode and the schema locale
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    monacoInitialization()
+    const latest = latestRef.current
+    const construction = { ...latest.options, theme: latest.themeName }
+
+    const model = monaco.editor.createModel(
+      latest.value,
+      language,
+      modelUri(isDiff ? 'modified-' : '', language)
+    )
+    let original: monaco.editor.ITextModel | null = null
+    let editor: monaco.editor.IStandaloneCodeEditor | monaco.editor.IStandaloneDiffEditor
+    if (isDiff) {
+      original = monaco.editor.createModel(
+        latest.originalValue ?? '',
+        language,
+        modelUri('original-', language)
+      )
+      const diffEditor = monaco.editor.createDiffEditor(container, construction)
+      diffEditor.setModel({ original, modified: model })
+      editor = diffEditor
+    } else {
+      editor = monaco.editor.create(container, { ...construction, model })
+    }
+    const subscription = model.onDidChangeContent(() => {
+      if (!applyingValueRef.current) latestRef.current.onChange?.(model.getValue())
+    })
+
+    editorRef.current = editor
+    modelRef.current = model
+    originalModelRef.current = original
+    return () => {
+      subscription.dispose()
+      editor.dispose()
+      model.dispose()
+      original?.dispose()
+      editorRef.current = null
+      modelRef.current = null
+      originalModelRef.current = null
+    }
+  }, [language, isDiff, schemaLocale])
+
+  // A new value prop, e.g. a reloaded file, replaces the text as one undoable edit
+  useEffect(() => {
+    const editor = editorRef.current
+    const model = modelRef.current
+    if (!editor || !model || model.getValue() === value) return
+    const target = 'getModifiedEditor' in editor ? editor.getModifiedEditor() : editor
+    applyingValueRef.current = true
+    try {
+      target.pushUndoStop()
+      model.pushEditOperations([], [{ range: model.getFullModelRange(), text: value }], () => null)
+      target.pushUndoStop()
+    } finally {
+      applyingValueRef.current = false
+    }
+  }, [value])
+
+  useEffect(() => {
+    const model = originalModelRef.current
+    if (model && originalValue !== undefined && model.getValue() !== originalValue) {
+      model.setValue(originalValue)
+    }
+  }, [originalValue])
+
+  useEffect(() => {
+    editorRef.current?.updateOptions(options)
+  }, [options])
+
+  // Monaco themes are global
+  useEffect(() => {
+    monaco.editor.setTheme(themeName)
+  }, [themeName])
+
+  return <div ref={containerRef} className="h-full w-full" />
 }

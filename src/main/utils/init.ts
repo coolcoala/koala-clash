@@ -143,10 +143,9 @@ async function migration(): Promise<void> {
     mihomoConfigPatch['external-controller'] = ''
   }
 
-  // Direct mode on listed Wi-Fi networks was removed. The direct mode it switched to would stay
-  // after leaving such a network, so the rule mode it switched back to is restored.
-  const { pauseSSID } = appConfig as { pauseSSID?: string[] }
-  if (pauseSSID?.length && mihomoConfig.mode === 'direct') {
+  // Direct mode was removed (a shortcut was the last way into it, the removed pause on listed
+  // Wi-Fi networks switched to it too), so a core left in it goes back to rule mode
+  if ((mihomoConfig.mode as string) === 'direct') {
     mihomoConfigPatch.mode = 'rule'
   }
 
@@ -206,11 +205,17 @@ async function migration(): Promise<void> {
     'connectionInterval',
     'displayIcon',
     'displayAppName',
-    'pauseSSID'
+    'pauseSSID',
+    'showFloatingWindow',
+    'spinFloatingIcon',
+    'showFloatingWindowShortcut',
+    'directModeShortcut'
   ]
   for (const key of legacyAppKeys) {
     if (key in appConfig) (appConfigPatch as Record<string, unknown>)[key] = undefined
   }
+  // The floating window was removed; electron-window-state kept its position here
+  await rm(path.join(app.getPath('userData'), 'floating-window-state.json'), { force: true })
 
   // The DNS method became automatic: only an explicit «Не менять» keeps the switch off. Unset,
   // older versions left the DNS alone but still saved it, and restoring that could overwrite it.

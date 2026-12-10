@@ -37,6 +37,9 @@ const EditFileModal: React.FC<Props> = (props) => {
   // The subscription as downloaded, which the user's saved edits are measured against
   const [baseData, setBaseData] = useState<string | null>(null)
   const [edited, setEdited] = useState(false)
+  // Until the profile is read, the compare switch would name the wrong source (baseData is still
+  // null) and saving would write the empty editor over the profile
+  const [loaded, setLoaded] = useState(false)
   const [isResetConfirmOpen, setIsResetConfirmOpen] = useState(false)
   const [isDiff, setIsDiff] = useState(false)
   const [sideBySide, setSideBySide] = useState(false)
@@ -66,6 +69,7 @@ const EditFileModal: React.FC<Props> = (props) => {
     setOriginalData(data)
     setBaseData(base)
     setEdited(hasEdits)
+    setLoaded(true)
   }
 
   useEffect(() => {
@@ -141,10 +145,14 @@ const EditFileModal: React.FC<Props> = (props) => {
           />
         </div>
         <DialogFooter className="pt-0 flex justify-between sm:justify-between">
-          <div className="flex items-center space-x-4">
+          <div
+            className={`flex items-center space-x-4 ${loaded ? '' : 'invisible'}`}
+            aria-hidden={!loaded}
+          >
             <label className="flex items-center gap-2 text-sm">
               <Switch
                 checked={isDiff}
+                disabled={!loaded}
                 onCheckedChange={(checked) => {
                   setIsDiff(checked)
                   if (!checked) setSideBySide(false)
@@ -160,6 +168,8 @@ const EditFileModal: React.FC<Props> = (props) => {
             )}
           </div>
           <div className="flex gap-2">
+            {/* Whether there are edits to reset is known only after loading, so until then the
+                actions stay hidden too and appear together instead of "reset" popping in alone */}
             {edited && (
               <Button size="sm" variant="ghost" onClick={() => setIsResetConfirmOpen(true)}>
                 {t('profile.resetEdits')}
@@ -181,6 +191,9 @@ const EditFileModal: React.FC<Props> = (props) => {
             </Button>
             <Button
               size="sm"
+              className={loaded ? undefined : 'invisible'}
+              aria-hidden={!loaded}
+              disabled={!loaded}
               onClick={async () => {
                 try {
                   await setProfileStr(id, currData)

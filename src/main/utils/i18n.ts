@@ -23,7 +23,6 @@ const zhCN: LocaleTranslations = {
     disable: '断开连接',
     rule: '规则',
     global: '全局',
-    direct: '直连',
     modeLabel: '代理模式（{{mode}}）',
     ruleMode: '规则模式',
     globalMode: '全局模式',
@@ -73,6 +72,8 @@ const zhCN: LocaleTranslations = {
   notification: {
     sysProxyEnabled: '系统代理已开启',
     sysProxyDisabled: '系统代理已关闭',
+    sysProxyNoPort: '系统代理未开启',
+    sysProxyNoPortBody: '混合端口已关闭，请在“端口与访问”中设置',
     tunEnabled: 'TUN 已开启',
     tunDisabled: 'TUN 已关闭',
     serviceUnavailable: '服务不可用',
@@ -82,7 +83,6 @@ const zhCN: LocaleTranslations = {
     sysProxyRestoreFailed: '无法恢复系统代理',
     switchedToRuleMode: '已切换至规则模式',
     switchedToGlobalMode: '已切换至全局模式',
-    switchedToDirectMode: '已切换至直连模式',
     profileImportSuccess: '订阅导入成功'
   },
   dialog: {
@@ -115,7 +115,6 @@ const zhCN: LocaleTranslations = {
     duplicateProfile: '该订阅已存在',
     profileEditsNotApplied: '{{name}}：订阅已更新，但套用您的修改后内核无法加载新配置，因此修改未应用。请在配置编辑器中检查',
     subscriptionFormatError: '订阅内容不是有效的配置，请检查链接或联系服务商',
-    invalidEncryptionFormat: '无效的加密格式',
     corePathError: '找不到内核文件',
     alphaCoreNotSupported: '当前平台不支持预览版内核',
     windowsElevationFailed: '获取管理员权限失败：{{error}}',
@@ -147,7 +146,6 @@ const enUS: LocaleTranslations = {
     disable: 'Disconnect',
     rule: 'Rule',
     global: 'Global',
-    direct: 'Direct',
     modeLabel: 'Mode: {{mode}}',
     ruleMode: 'Rule',
     globalMode: 'Global',
@@ -198,6 +196,8 @@ const enUS: LocaleTranslations = {
   notification: {
     sysProxyEnabled: 'System proxy on',
     sysProxyDisabled: 'System proxy off',
+    sysProxyNoPort: 'System proxy not turned on',
+    sysProxyNoPortBody: 'The mixed port is off. Set it in Ports & access',
     tunEnabled: 'TUN on',
     tunDisabled: 'TUN off',
     serviceUnavailable: 'Service unavailable',
@@ -207,7 +207,6 @@ const enUS: LocaleTranslations = {
     sysProxyRestoreFailed: "Couldn't restore the system proxy",
     switchedToRuleMode: 'Mode: Rule',
     switchedToGlobalMode: 'Mode: Global',
-    switchedToDirectMode: 'Mode: Direct',
     profileImportSuccess: 'Subscription added'
   },
   dialog: {
@@ -243,7 +242,6 @@ const enUS: LocaleTranslations = {
       "{{name}}: updated without your edits because the core can't load the new version with them. Review them in the profile editor",
     subscriptionFormatError:
       "The link didn't return a configuration. Check the link or contact your provider",
-    invalidEncryptionFormat: 'Invalid encryption format',
     corePathError: 'The core file was not found',
     alphaCoreNotSupported: "The alpha core isn't available for this platform",
     windowsElevationFailed: "Couldn't get administrator rights: {{error}}",
@@ -276,7 +274,6 @@ const ruRU: LocaleTranslations = {
     disable: 'Отключиться',
     rule: 'по правилам',
     global: 'глобальный',
-    direct: 'прямой',
     modeLabel: 'Режим: {{mode}}',
     ruleMode: 'По правилам',
     globalMode: 'Глобальный',
@@ -327,6 +324,8 @@ const ruRU: LocaleTranslations = {
   notification: {
     sysProxyEnabled: 'Системный прокси включён',
     sysProxyDisabled: 'Системный прокси выключен',
+    sysProxyNoPort: 'Системный прокси не включён',
+    sysProxyNoPortBody: 'Смешанный порт выключен. Задайте его в разделе «Порты и доступ»',
     tunEnabled: 'TUN включён',
     tunDisabled: 'TUN выключен',
     serviceUnavailable: 'Служба недоступна',
@@ -336,7 +335,6 @@ const ruRU: LocaleTranslations = {
     sysProxyRestoreFailed: 'Не удалось вернуть системный прокси',
     switchedToRuleMode: 'Режим: по правилам',
     switchedToGlobalMode: 'Режим: глобальный',
-    switchedToDirectMode: 'Режим: прямой',
     profileImportSuccess: 'Подписка добавлена'
   },
   dialog: {
@@ -373,7 +371,6 @@ const ruRU: LocaleTranslations = {
       '{{name}}: подписка обновлена без ваших правок, потому что с ними ядро не принимает её новую версию. Проверьте правки в редакторе профиля',
     subscriptionFormatError:
       'По ссылке пришла не конфигурация. Проверьте ссылку или напишите в поддержку провайдера',
-    invalidEncryptionFormat: 'Неверный формат шифрования',
     corePathError: 'Не найден файл ядра',
     alphaCoreNotSupported: 'Альфа-версия ядра недоступна для этой платформы',
     windowsElevationFailed: 'Не удалось получить права администратора: {{error}}',

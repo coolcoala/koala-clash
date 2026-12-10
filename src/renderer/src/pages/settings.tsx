@@ -105,7 +105,6 @@ const Settings: React.FC = () => {
   }, [sectionId])
 
   if (!current) return <Navigate to="/settings/connection" replace />
-  const { Component } = current
 
   const navItems = (group: SectionDef['group']): React.ReactNode =>
     sections
@@ -143,7 +142,7 @@ const Settings: React.FC = () => {
               transition={{ duration: 0.15, ease: 'easeOut' }}
               className="mx-auto max-w-[680px] px-5 pt-1"
             >
-              <Component />
+              <current.Component />
             </motion.div>
           </AnimatePresence>
         </div>

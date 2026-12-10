@@ -23,7 +23,7 @@ if (process.env.SKIP_CHANGELOG !== '1') {
   changelog += '\n### Download link：\n\n#### Windows 10/11：\n\n'
   changelog += link(`${downloadUrl}/Koala.Clash_x64-setup.exe`, 'EXE', '64-bit', 'windows') + ' '
   changelog += link(`${downloadUrl}/Koala.Clash_arm64-setup.exe`, 'EXE', 'ARM64', 'windows') + '\n\n'
-  changelog += '\n#### macOS 11+：\n\n'
+  changelog += '\n#### macOS 13+：\n\n'
   changelog += link(`${downloadUrl}/Koala.Clash_x64.pkg`, 'PKG', 'Intel', 'apple') + ' '
   changelog += link(`${downloadUrl}/Koala.Clash_arm64.pkg`, 'PKG', 'Apple Silicon', 'apple') + '\n\n'
   changelog += '\n#### Linux：\n\n'

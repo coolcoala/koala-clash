@@ -10,7 +10,7 @@ import {
 } from '../config'
 import { triggerSysProxy } from '../sys/sysproxy'
 import { quitWithoutCore } from '../core/manager'
-import { floatingWindow, triggerFloatingWindow } from './floatingWindow'
+import { getMixedPort } from '../core/factory'
 import { updateTrayIcon } from './tray'
 
 export async function registerShortcut(
@@ -30,19 +30,25 @@ export async function registerShortcut(
         await triggerMainWindow()
       })
     }
-    case 'showFloatingWindowShortcut': {
-      return globalShortcut.register(newShortcut, async () => {
-        await triggerFloatingWindow()
-      })
-    }
     case 'triggerSysProxyShortcut': {
       return globalShortcut.register(newShortcut, async () => {
         const {
           proxyMode = false,
-          sysProxy: { enable: writeSysProxy = true } = { enable: true },
+          sysProxy: { enable: writeSysProxy = true, mode: sysProxyMode = 'manual' } = {
+            enable: true
+          },
           onlyActiveDevice = false
         } = await getAppConfig()
         const enable = !proxyMode
+        // A manual system proxy points at the mixed port: with that port closed there is nothing to
+        // turn on, as on the Home button and in the tray menu
+        if (enable && writeSysProxy && sysProxyMode === 'manual' && (await getMixedPort()) === 0) {
+          new Notification({
+            title: t('notification.sysProxyNoPort'),
+            body: t('notification.sysProxyNoPortBody')
+          }).show()
+          return
+        }
         try {
           if (enable) {
             await patchAppConfig({ proxyMode: true })
@@ -59,7 +65,6 @@ export async function registerShortcut(
             title: enable ? t('notification.sysProxyEnabled') : t('notification.sysProxyDisabled')
           }).show()
           mainWindow?.webContents.send('appConfigUpdated')
-          floatingWindow?.webContents.send('appConfigUpdated')
           await updateTrayIcon()
         } catch {
           // ignore
@@ -78,7 +83,6 @@ export async function registerShortcut(
             title: !enable ? t('notification.tunEnabled') : t('notification.tunDisabled')
           }).show()
           mainWindow?.webContents.send('controledMihomoConfigUpdated')
-          floatingWindow?.webContents.send('appConfigUpdated')
           await updateTrayIcon()
         } catch {
           // ignore
@@ -109,16 +113,6 @@ export async function registerShortcut(
         ipcMain.emit('updateTrayMenu')
       })
     }
-    case 'directModeShortcut': {
-      return globalShortcut.register(newShortcut, async () => {
-        await patchControledMihomoConfig({ mode: 'direct' })
-        new Notification({
-          title: t('notification.switchedToDirectMode')
-        }).show()
-        mainWindow?.webContents.send('controledMihomoConfigUpdated')
-        ipcMain.emit('updateTrayMenu')
-      })
-    }
     case 'quitWithoutCoreShortcut': {
       return globalShortcut.register(newShortcut, async () => {
         setNotQuitDialog()
@@ -138,26 +132,17 @@ export async function registerShortcut(
 
 export async function initShortcut(): Promise<void> {
   const {
-    showFloatingWindowShortcut,
     showWindowShortcut,
     triggerSysProxyShortcut,
     triggerTunShortcut,
     ruleModeShortcut,
     globalModeShortcut,
-    directModeShortcut,
     quitWithoutCoreShortcut,
     restartAppShortcut
   } = await getAppConfig()
   if (showWindowShortcut) {
     try {
       await registerShortcut('', showWindowShortcut, 'showWindowShortcut')
-    } catch {
-      // ignore
-    }
-  }
-  if (showFloatingWindowShortcut) {
-    try {
-      await registerShortcut('', showFloatingWindowShortcut, 'showFloatingWindowShortcut')
     } catch {
       // ignore
     }
@@ -186,13 +171,6 @@ export async function initShortcut(): Promise<void> {
   if (globalModeShortcut) {
     try {
       await registerShortcut('', globalModeShortcut, 'globalModeShortcut')
-    } catch {
-      // ignore
-    }
-  }
-  if (directModeShortcut) {
-    try {
-      await registerShortcut('', directModeShortcut, 'directModeShortcut')
     } catch {
       // ignore
     }

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { useTheme } from 'next-themes'
 import { RadioGroup } from 'radix-ui'
@@ -12,13 +12,7 @@ import {
 } from '@renderer/components/ui/select'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { platform } from '@renderer/utils/init'
-import {
-  closeFloatingWindow,
-  closeTrayIcon,
-  setDockVisible,
-  showFloatingWindow,
-  showTrayIcon
-} from '@renderer/utils/ipc'
+import { closeTrayIcon, setDockVisible, showTrayIcon } from '@renderer/utils/ipc'
 import { Group, InlineLink, Notice, Row, Section, Segmented, SwitchRow } from '../ui'
 import { TrayButton, trayClickAction } from '../../../../../shared/tray-click'
 
@@ -158,42 +152,9 @@ const InterfaceSection: React.FC = () => {
     useDockIcon = true,
     proxyInTray = true,
     useCustomTrayMenu = false,
-    disableTray = false,
-    showFloatingWindow: showFloating = false,
-    spinFloatingIcon = true
+    disableTray = false
   } = appConfig || {}
   const isMac = platform === 'darwin'
-  const [localShowFloating, setLocalShowFloating] = useState(showFloating)
-  const floatingTimer = useRef<NodeJS.Timeout | null>(null)
-
-  useEffect(() => {
-    return (): void => {
-      if (floatingTimer.current) clearTimeout(floatingTimer.current)
-    }
-  }, [])
-
-  useEffect(() => {
-    setLocalShowFloating(showFloating)
-  }, [showFloating])
-
-  const onFloatingChange = async (value: boolean): Promise<void> => {
-    if (floatingTimer.current) {
-      clearTimeout(floatingTimer.current)
-      floatingTimer.current = null
-    }
-    setLocalShowFloating(value)
-    if (value) {
-      await showFloatingWindow()
-      // saved only once the window has come up, so a crashing window is not reopened on start
-      floatingTimer.current = setTimeout(async () => {
-        await patchAppConfig({ showFloatingWindow: true })
-        floatingTimer.current = null
-      }, 1000)
-    } else {
-      patchAppConfig({ showFloatingWindow: false })
-      await closeFloatingWindow()
-    }
-  }
 
   return (
     <Section title={t('settings.interface.title')}>
@@ -264,31 +225,6 @@ const InterfaceSection: React.FC = () => {
             />
           </Notice>
         )}
-      </Group>
-
-      <Group title={t('settings.interface.floating')}>
-        <SwitchRow
-          id="floating"
-          label={t('settings.interface.floating')}
-          description={
-            <Trans
-              i18nKey="settings.interface.floatingHint"
-              components={{ goto: <InlineLink section="advanced" rowId="gpu" /> }}
-            />
-          }
-          checked={localShowFloating}
-          onChange={onFloatingChange}
-        >
-          <SwitchRow
-            id="spin"
-            label={t('settings.interface.spinIcon')}
-            checked={spinFloatingIcon}
-            onChange={async (v) => {
-              await patchAppConfig({ spinFloatingIcon: v })
-              window.electron.ipcRenderer.send('updateFloatingWindow')
-            }}
-          />
-        </SwitchRow>
       </Group>
     </Section>
   )

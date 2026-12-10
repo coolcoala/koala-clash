@@ -5,11 +5,9 @@ import axios from 'axios'
 import https from 'https'
 import { existsSync } from 'fs'
 import { mainWindow } from '..'
-import { floatingWindow } from './floatingWindow'
 import { customTrayWindow } from './tray'
 
 let insertedCSSKeyMain: string | undefined = undefined
-let insertedCSSKeyFloating: string | undefined = undefined
 let insertedCSSKeyTray: string | undefined = undefined
 
 async function readTheme(theme: string): Promise<string> {
@@ -23,12 +21,6 @@ export async function applyTheme(theme: string): Promise<void> {
   const css = theme === 'default.css' ? '' : await readTheme(theme)
   await mainWindow?.webContents.removeInsertedCSS(insertedCSSKeyMain || '')
   insertedCSSKeyMain = await mainWindow?.webContents.insertCSS(css)
-  try {
-    await floatingWindow?.webContents.removeInsertedCSS(insertedCSSKeyFloating || '')
-    insertedCSSKeyFloating = await floatingWindow?.webContents.insertCSS(css)
-  } catch {
-    // ignore
-  }
   // The tray menu follows the same theme, including one a subscription sent via `custom-css`
   try {
     if (customTrayWindow && !customTrayWindow.isDestroyed()) {

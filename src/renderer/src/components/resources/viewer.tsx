@@ -10,7 +10,8 @@ import {
 import { Button } from '@renderer/components/ui/button'
 import { BaseEditor } from '../base/base-editor-lazy'
 import { getFileStr, setFileStr, convertMrsRuleset, getRuntimeConfig } from '@renderer/utils/ipc'
-import yaml from 'js-yaml'
+import { dump } from 'js-yaml'
+import { loadYaml } from '@renderer/utils/yaml'
 import { t } from 'i18next'
 type Language = 'yaml' | 'javascript' | 'css' | 'json' | 'text'
 
@@ -64,20 +65,20 @@ const Viewer: React.FC<Props> = (props) => {
           fileContent = await getFileStr(path)
         }
         try {
-          const parsedYaml = yaml.load(fileContent)
+          const parsedYaml = loadYaml(fileContent)
           if (parsedYaml && typeof parsedYaml === 'object') {
             const yamlObj = parsedYaml as Record<string, unknown>
             const payload = yamlObj[privderType]?.[title]?.payload
             if (payload) {
               if (privderType === 'proxy-providers') {
                 setCurrData(
-                  yaml.dump({
+                  dump({
                     proxies: payload
                   })
                 )
               } else {
                 setCurrData(
-                  yaml.dump({
+                  dump({
                     rules: payload
                   })
                 )
@@ -85,7 +86,7 @@ const Viewer: React.FC<Props> = (props) => {
             } else {
               const targetObj = yamlObj[privderType]?.[title]
               if (targetObj) {
-                setCurrData(yaml.dump(targetObj))
+                setCurrData(dump(targetObj))
               } else {
                 setCurrData(fileContent)
               }
@@ -140,6 +141,8 @@ const Viewer: React.FC<Props> = (props) => {
           {type === 'File' && format !== 'MrsRule' && (
             <Button
               size="sm"
+              // the editor is still empty while loading: saving then would wipe the file
+              disabled={isLoading}
               onClick={async () => {
                 await setFileStr(path, currData)
                 onClose()

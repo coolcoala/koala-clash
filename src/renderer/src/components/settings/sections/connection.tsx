@@ -7,6 +7,8 @@ import { Spinner } from '@renderer/components/ui/spinner'
 import PacEditorModal from '@renderer/components/sysproxy/pac-editor-modal'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
+import { useMixedPort } from '@renderer/hooks/use-mixed-port'
+import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import { platform } from '@renderer/utils/init'
 import {
   mihomoHotReloadConfig,
@@ -63,7 +65,6 @@ const defaultBypass: string[] =
         ]
 
 const refreshTray = async (): Promise<void> => {
-  window.electron.ipcRenderer.send('updateFloatingWindow')
   window.electron.ipcRenderer.send('updateTrayMenu')
   await updateTrayIcon()
 }
@@ -93,8 +94,11 @@ const ConnectionSection: React.FC = () => {
   }
   // The proxy goes through the service while it runs the core, and only it can guard the setting
   const viaService = corePermissionMode === 'service'
-  const { tun, 'mixed-port': mixedPort = 0 } = controledMihomoConfig || {}
-  const proxyBlocked = sysProxy.enable && sysProxy.mode === 'manual' && mixedPort == 0
+  const { tun } = controledMihomoConfig || {}
+  const { profileConfig } = useProfileConfig()
+  // the port that applies: the subscription's own unless one is set in «Порты и доступ»
+  const mixedPort = useMixedPort(profileConfig?.current)
+  const proxyBlocked = sysProxy.enable && sysProxy.mode === 'manual' && mixedPort === 0
 
   const [pacOpen, setPacOpen] = useState(false)
   const [firewallBusy, setFirewallBusy] = useState(false)
@@ -288,7 +292,9 @@ const ConnectionSection: React.FC = () => {
               id="write-sysproxy"
               label={t('settings.connection.writeSysProxy')}
               description={
-                !sysProxy.enable && t('settings.connection.writeSysProxyOff', { port: mixedPort })
+                !sysProxy.enable &&
+                mixedPort !== undefined &&
+                t('settings.connection.writeSysProxyOff', { port: mixedPort })
               }
               checked={sysProxy.enable}
               onChange={(v) => patchSysProxy({ enable: v })}

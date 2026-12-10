@@ -5,6 +5,7 @@ import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-c
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import { useGroups } from '@renderer/hooks/use-groups'
 import { setConnectionEnabled } from '@renderer/utils/connection'
+import { useMixedPort } from '@renderer/hooks/use-mixed-port'
 import { useTranslation } from 'react-i18next'
 import { memo, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -110,10 +111,10 @@ const Home: React.FC = () => {
   const { enable: writeSysProxy = true, mode } = sysProxy || {}
   const { controledMihomoConfig, patchControledMihomoConfig } = useControledMihomoConfig()
   const { tun } = controledMihomoConfig || {}
-  const { 'mixed-port': mixedPort } = controledMihomoConfig || {}
-  const sysProxyDisabled = mixedPort == 0
 
   const { profileConfig, addProfileItem } = useProfileConfig()
+  const mixedPort = useMixedPort(profileConfig?.current)
+  const sysProxyDisabled = mixedPort === 0
   const { groups } = useGroups()
   const navigate = useNavigate()
   const hasProfiles = (profileConfig?.items?.length ?? 0) > 0
@@ -251,6 +252,7 @@ const Home: React.FC = () => {
       await setConnectionEnabled(enable, {
         appConfig,
         controledMihomoConfig,
+        mixedPort,
         patchAppConfig,
         patchControledMihomoConfig
       })

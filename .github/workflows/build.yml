@@ -54,10 +54,10 @@ jobs:
             arch: arm64
             format: pacman
 
-          # macos-latest (macOS 26) breaks electron-builder keychain setup.
-          # One job for both Macs: macos-15 is an arm64 runner and cross-builds x64,
-          # each extra macOS job waits hours for a free runner
-          - os: macos-15
+          # One job for both Macs: macos-26 is an arm64 runner and cross-builds x64,
+          # each extra macOS job waits hours for a free runner.
+          # macOS 26 needs electron-builder 26.16.1+, older ones fail the signing keychain setup (#10066)
+          - os: macos-26
             arch: arm64
             cross_arch: x64
 

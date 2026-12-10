@@ -18,7 +18,6 @@ import { getProviderName, testProxiesDelay } from '@renderer/utils/delay-test'
 import CollapseInput from '@renderer/components/base/collapse-input'
 import { includesIgnoreCase } from '@renderer/utils/includes'
 import { cn } from '@renderer/lib/utils'
-import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import { resolvePingDisplay } from '@renderer/utils/ping-display'
 import { useTranslation } from 'react-i18next'
@@ -26,7 +25,6 @@ import { groupTypeColor, groupTypeIcon } from '@renderer/components/proxies/grou
 import {
   ChevronDown,
   ChevronsDownUp,
-  ChevronsRight,
   ChevronsUpDown,
   Gauge,
   LocateFixed,
@@ -38,8 +36,6 @@ const Proxies: React.FC = () => {
   const { t } = useTranslation()
   const location = useLocation()
   const fromHome = (location.state as { fromHome?: boolean })?.fromHome ?? false
-  const { controledMihomoConfig } = useControledMihomoConfig()
-  const { mode = 'rule' } = controledMihomoConfig || {}
   const { groups = [], mutate } = useGroups()
   const { appConfig } = useAppConfig()
   const {
@@ -479,31 +475,20 @@ const Proxies: React.FC = () => {
       }
     >
       {isSettingModalOpen && <ProxySettingModal onClose={() => setIsSettingModalOpen(false)} />}
-      {mode === 'direct' ? (
-        <div className="h-full w-full flex justify-center items-center">
-          <div className="flex flex-col items-center gap-3">
-            <div className="rounded-full bg-muted p-6">
-              <ChevronsRight className="text-muted-foreground text-5xl" />
-            </div>
-            <h2 className="text-muted-foreground text-lg font-medium">{t('sider.directMode')}</h2>
-          </div>
-        </div>
-      ) : (
-        <div ref={scrollContainerRef} className="h-[calc(100vh-58px)]">
-          <GroupedVirtuoso
-            ref={virtuosoRef}
-            groupCounts={groupCounts}
-            groupContent={groupContent}
-            itemContent={itemContent}
-            isScrolling={(scrolling) => {
-              if (scrolling && !hasScrolledRef.current) {
-                hasScrolledRef.current = true
-                scrollContainerRef.current?.setAttribute('data-scrolled', '')
-              }
-            }}
-          />
-        </div>
-      )}
+      <div ref={scrollContainerRef} className="h-[calc(100vh-58px)]">
+        <GroupedVirtuoso
+          ref={virtuosoRef}
+          groupCounts={groupCounts}
+          groupContent={groupContent}
+          itemContent={itemContent}
+          isScrolling={(scrolling) => {
+            if (scrolling && !hasScrolledRef.current) {
+              hasScrolledRef.current = true
+              scrollContainerRef.current?.setAttribute('data-scrolled', '')
+            }
+          }}
+        />
+      </div>
     </BasePage>
   )
 }

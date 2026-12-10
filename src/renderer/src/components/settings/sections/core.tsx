@@ -14,8 +14,6 @@ import {
   SelectValue
 } from '@renderer/components/ui/select'
 import ConfirmModal, { ConfirmButton } from '@renderer/components/base/base-confirm'
-import PermissionModal from '@renderer/components/mihomo/permission-modal'
-import ServiceModal from '@renderer/components/mihomo/service-modal'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { platform } from '@renderer/utils/init'
@@ -27,8 +25,6 @@ import {
   downloadAlphaCore,
   enableAutoRun,
   getEffectiveLogLevel,
-  initService,
-  installService,
   installedCores,
   isPortable,
   manualGrantCorePermition,
@@ -37,14 +33,9 @@ import {
   mihomoVersion,
   notDialogQuit,
   relaunchApp,
-  restartAsAdmin,
   restartCore,
-  restartService,
   revokeCorePermission,
-  serviceStatus,
-  startService,
-  stopService,
-  uninstallService
+  serviceStatus
 } from '@renderer/utils/ipc'
 import {
   Group,
@@ -54,11 +45,12 @@ import {
   Row,
   Section,
   Segmented,
-  StatusBadge,
   SwitchRow,
   useDraft,
+  useGoToSetting,
   useIntParser
 } from '../ui'
+import { RightsRows, ServiceRow, TaskRow } from './core-rights'
 
 const isWin = platform === 'win32'
 const LOG_LEVELS: LogLevel[] = ['silent', 'error', 'warning', 'info', 'debug']
@@ -83,17 +75,21 @@ const CoreSection: React.FC = () => {
     'getEffectiveLogLevel',
     getEffectiveLogLevel
   )
-  const { data: permitted, mutate: mutatePermission } = useSWR(
-    ['corePermissionStatus', core],
-    () =>
-      isWin
-        ? checkElevateTask()
-        : checkCorePermission().then((r) => r[core as 'mihomo' | 'mihomo-alpha'])
+  // Windows keeps the rights in a scheduled task, macOS and Linux on each core build
+  const { data: taskCreated, mutate: mutateTask } = useSWR(
+    isWin ? 'checkElevateTask' : null,
+    checkElevateTask
+  )
+  const { data: coreRights, mutate: mutateRights } = useSWR(
+    isWin ? null : 'checkCorePermission',
+    checkCorePermission
   )
   const { data: portable } = useSWR('isPortable', isPortable)
+  // undefined only while the first check runs
   const { data: service, mutate: mutateService } = useSWR('serviceStatus', () =>
-    serviceStatus().catch(() => undefined)
+    serviceStatus().catch(() => 'unknown' as const)
   )
+  const goToSetting = useGoToSetting()
 
   // the level mihomo actually uses, which may come from the profile
   const logLevel = logLevelInfo?.value ?? controledLogLevel
@@ -102,7 +98,7 @@ const CoreSection: React.FC = () => {
   const [pendingAlpha, setPendingAlpha] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [upgrading, setUpgrading] = useState(false)
-  const [dialog, setDialog] = useState<'permission' | 'service' | 'grant' | 'ungrant' | null>(null)
+  const [dialog, setDialog] = useState<'grant' | 'ungrant' | null>(null)
   const [pendingMode, setPendingMode] = useState<'elevated' | 'service'>('elevated')
 
   const logDays = useDraft(maxLogDays, intIn(1, 365), (v) => patchAppConfig({ maxLogDays: v }))
@@ -135,6 +131,7 @@ const CoreSection: React.FC = () => {
         await manualGrantCorePermition(['mihomo-alpha']).catch(() => {})
       }
       await mutateCores()
+      if (!isWin) await mutateRights()
       setPendingAlpha(false)
       await changeWithRestart({ core: 'mihomo-alpha' })
     } catch (e) {
@@ -163,15 +160,16 @@ const CoreSection: React.FC = () => {
     }
   }
 
-  // The core moves to the service once it works; until then the service dialog offers to set it up
+  // The core moves to the service once it works; until then the service row offers to set it up
   const switchToService = async (): Promise<void> => {
     await patchAppConfig({ corePermissionMode: 'service' })
     // Autorun moves from the elevated task to the Run key
     if (isWin && (await checkAutoRun())) await enableAutoRun()
-    const status = await serviceStatus().catch(() => undefined)
-    await mutateService(status)
+    const status = await serviceStatus().catch(() => 'unknown' as const)
+    await mutateService(status, { revalidate: false })
     if (status === 'running') await restartCore()
-    else setDialog('service')
+    // points at the row whose action is needed next
+    else goToSetting('core', 'service')
   }
 
   // A core running without the service, e.g. before it was set up, moves to it
@@ -208,7 +206,7 @@ const CoreSection: React.FC = () => {
         try {
           if (isWin) await deleteElevateTask()
           else await revokeCorePermission()
-          await mutatePermission()
+          await (isWin ? mutateTask() : mutateRights())
           await switchToService()
         } catch (e) {
           toast.error(`${e}`)
@@ -237,25 +235,6 @@ const CoreSection: React.FC = () => {
       : [])
   ]
 
-  const permissionLabel = isWin ? t('settings.core.task') : t('settings.core.permission')
-  const permissionStatus =
-    permitted === undefined ? null : (
-      <StatusBadge tone={permitted ? 'success' : 'warning'}>
-        {permitted
-          ? isWin
-            ? t('settings.core.taskOn')
-            : t('settings.core.permissionOn')
-          : isWin
-            ? t('settings.core.taskOff')
-            : t('settings.core.permissionOff')}
-      </StatusBadge>
-    )
-  const serviceStatusBadge =
-    service === undefined ? null : (
-      <StatusBadge tone={service === 'running' ? 'success' : 'muted'}>
-        {t(`settings.core.service.${service}`)}
-      </StatusBadge>
-    )
   const logLevelLabel = (level?: LogLevel): string =>
     level ? t(`settings.core.logLevels.${level}`) : ''
 
@@ -346,31 +325,24 @@ const CoreSection: React.FC = () => {
             />
           }
         />
-        <Row
-          id="perm-status"
-          label={permissionLabel}
-          description={isWin ? t('settings.core.taskHint') : t('settings.core.permissionHint')}
-          control={
-            <>
-              {permissionStatus}
-              <Button size="sm" variant="outline" onClick={() => setDialog('permission')}>
-                {t('settings.core.manage')}
-              </Button>
-            </>
-          }
-        />
-        <Row
-          id="service"
-          label={t('settings.core.serviceMode')}
-          control={
-            <>
-              {serviceStatusBadge}
-              <Button size="sm" variant="outline" onClick={() => setDialog('service')}>
-                {t('settings.core.manage')}
-              </Button>
-            </>
-          }
-        />
+        {corePermissionMode === 'service' ? (
+          <ServiceRow
+            status={service}
+            onStatus={(status) => mutateService(status, { revalidate: false })}
+            afterChange={afterServiceChange}
+          />
+        ) : isWin ? (
+          <TaskRow created={taskCreated} onChange={mutateTask} />
+        ) : (
+          <RightsRows
+            rights={coreRights}
+            builds={
+              cores && (cores.includes('mihomo-alpha') ? ['mihomo', 'mihomo-alpha'] : ['mihomo'])
+            }
+            current={core}
+            onChange={mutateRights}
+          />
+        )}
       </Group>
 
       <Group title={t('settings.core.logs')}>
@@ -480,71 +452,6 @@ const CoreSection: React.FC = () => {
           title={t('settings.core.ungrantTitle')}
           description={t('settings.core.ungrantDescription')}
           buttons={ungrantButtons}
-        />
-      )}
-      {dialog === 'permission' && (
-        <PermissionModal
-          onChange={(open) => {
-            if (open) return
-            setDialog(null)
-            mutatePermission()
-          }}
-          onRevoke={async () => {
-            if (isWin) {
-              await deleteElevateTask()
-              toast.success(t('settings.core.taskRemoved'))
-            } else {
-              await revokeCorePermission()
-              toast.success(t('settings.core.permissionRevoked'))
-            }
-            await restartCore()
-          }}
-          onGrant={async () => {
-            if (isWin) {
-              await restartAsAdmin()
-              return
-            }
-            await manualGrantCorePermition()
-            toast.success(t('settings.core.permissionGranted'))
-            await restartCore()
-          }}
-        />
-      )}
-      {dialog === 'service' && (
-        <ServiceModal
-          onChange={(open) => {
-            if (open) return
-            setDialog(null)
-            mutateService()
-          }}
-          onInit={async () => {
-            await initService()
-            toast.success(t('settings.core.serviceDone.init'))
-            await afterServiceChange()
-          }}
-          onInstall={async () => {
-            await installService()
-            toast.success(t('settings.core.serviceDone.install'))
-            await afterServiceChange()
-          }}
-          onUninstall={async () => {
-            await uninstallService()
-            toast.success(t('settings.core.serviceDone.uninstall'))
-          }}
-          onStart={async () => {
-            await startService()
-            toast.success(t('settings.core.serviceDone.start'))
-            await afterServiceChange()
-          }}
-          onRestart={async () => {
-            await restartService()
-            toast.success(t('settings.core.serviceDone.restart'))
-            await afterServiceChange()
-          }}
-          onStop={async () => {
-            await stopService()
-            toast.success(t('settings.core.serviceDone.stop'))
-          }}
         />
       )}
     </Section>

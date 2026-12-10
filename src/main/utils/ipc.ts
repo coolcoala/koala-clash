@@ -115,7 +115,6 @@ import { isPortable, logDir } from './dirs'
 import path from 'path'
 import v8 from 'v8'
 import { getIconDataURL, getImageDataURL } from './icon'
-import { closeFloatingWindow, showContextMenu, showFloatingWindow } from '../resolve/floatingWindow'
 import { getAppName } from './appName'
 import { setLanguage, t } from './i18n'
 import { updateApplicationMenu } from '../resolve/menu'
@@ -284,9 +283,6 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('showMainWindow', showMainWindow)
   ipcMain.handle('closeMainWindow', closeMainWindow)
   ipcMain.handle('triggerMainWindow', triggerMainWindow)
-  ipcMain.handle('showFloatingWindow', () => ipcErrorWrapper(showFloatingWindow)())
-  ipcMain.handle('closeFloatingWindow', () => ipcErrorWrapper(closeFloatingWindow)())
-  ipcMain.handle('showContextMenu', () => ipcErrorWrapper(showContextMenu)())
   ipcMain.handle('openFile', (_e, id) => openFile(id))
   ipcMain.handle('openDevTools', () => {
     mainWindow?.webContents.openDevTools()

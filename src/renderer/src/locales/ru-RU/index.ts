@@ -47,7 +47,6 @@ export default {
     showRawText: 'Показать исходный текст',
     locateCurrentNode: 'Найти текущий сервер',
     delayTest: 'Проверить задержку',
-    directMode: 'Прямой режим',
     ruleMode: 'По правилам'
   },
 
@@ -192,7 +191,6 @@ export default {
       direct: 'Напрямую',
       reject: 'Блокируется',
       globalModeNotice: 'Режим «Глобальный»: правила сейчас не действуют',
-      directModeNotice: 'Режим «Прямой»: правила сейчас не действуют',
       switchToRuleMode: 'Включить «По правилам»',
       privateNetworks: 'Локальные сети',
       port: 'порт {{port}}',
@@ -492,38 +490,29 @@ export default {
       clickConnect: 'Подключиться или отключиться',
       dockIcon: 'Иконка в Dock',
       noWayToOpen:
-        'Окно можно будет открыть только повторным запуском или <goto>горячей клавишей</goto>',
-      floating: 'Плавающее окно',
-      floatingHint:
-        'Показывает скорость поверх всех окон. Если окно мерцает, отключите <goto>ускорение GPU</goto>',
-      spinIcon: 'Вращать иконку в такт скорости'
+        'Окно можно будет открыть только повторным запуском или <goto>горячей клавишей</goto>'
     },
     shortcuts: {
       title: 'Горячие клавиши',
       hint: 'Работают, даже когда окно скрыто. Esc отменяет ввод, Backspace удаляет сочетание',
       groups: {
-        showOrHide: 'Показать или скрыть',
         toggle: 'Включить или выключить',
         proxyMode: 'Режим',
         app: 'Приложение'
       },
-      showWindowShortcut: 'Главное окно',
-      showFloatingWindowShortcut: 'Плавающее окно',
+      showWindowShortcut: 'Показать или скрыть окно',
       triggerTunShortcut: 'TUN',
       triggerSysProxyShortcut: 'Системный прокси',
       ruleModeShortcut: 'По правилам',
       globalModeShortcut: 'Глобальный',
-      directModeShortcut: 'Прямой',
       quitWithoutCoreShortcut: 'Выйти, оставив ядро',
       restartAppShortcut: 'Перезапустить',
       full: {
-        showWindowShortcut: 'Показать или скрыть главное окно',
-        showFloatingWindowShortcut: 'Показать или скрыть плавающее окно',
+        showWindowShortcut: 'Показать или скрыть окно',
         triggerTunShortcut: 'Включить или выключить TUN',
         triggerSysProxyShortcut: 'Включить или выключить системный прокси',
         ruleModeShortcut: 'Режим по правилам',
         globalModeShortcut: 'Глобальный режим',
-        directModeShortcut: 'Прямой режим',
         quitWithoutCoreShortcut: 'Выйти, оставив ядро',
         restartAppShortcut: 'Перезапустить приложение'
       },
@@ -558,22 +547,41 @@ export default {
       servicePortable: 'Недоступно в портативной версии',
       serviceMode: 'Системная служба',
       task: 'Задача в планировщике',
-      taskHint: 'Нужна для TUN без запроса UAC',
       taskOn: 'Создана',
-      taskOff: 'Не создана',
+      taskOff: 'Не создана. Koala Clash перезапустится от имени администратора и создаст её',
       permission: 'Права ядра',
-      permissionHint: 'Нужны для TUN',
       permissionOn: 'Выданы',
-      permissionOff: 'Не выданы',
-      manage: 'Управлять',
+      permissionOff: 'Не выданы, без них TUN не работает',
+      checking: 'Проверка…',
       service: {
         running: 'Работает',
-        stopped: 'Остановлена',
-        'not-installed': 'Не установлена',
-        unknown: 'Неизвестно'
+        stopped: 'Остановлена, TUN не работает',
+        'not-installed': 'Не установлена, TUN не работает',
+        'need-init': 'Нет доступа',
+        unknown: 'Не отвечает'
+      },
+      serviceAction: {
+        install: 'Установить',
+        init: 'Дать доступ',
+        start: 'Запустить',
+        restart: 'Перезапустить',
+        stop: 'Остановить',
+        uninstall: 'Удалить службу'
+      },
+      serviceMore: 'Другие действия со службой',
+      uninstallTitle: 'Удалить службу?',
+      uninstallDescription: 'Без неё TUN работать не будет',
+      uninstallConfirm: 'Удалить',
+      taskCreate: 'Создать',
+      taskDelete: 'Удалить',
+      grant: 'Выдать',
+      revoke: 'Отозвать',
+      rightsOf: {
+        mihomo: 'Права стабильной сборки',
+        'mihomo-alpha': 'Права альфа-сборки'
       },
       serviceDone: {
-        init: 'Служба инициализирована',
+        init: 'Доступ к службе получен',
         install: 'Служба установлена',
         uninstall: 'Служба удалена',
         start: 'Служба запущена',
@@ -696,53 +704,6 @@ export default {
   },
 
   mihomo: {
-    permissionModal: {
-      taskScheduleStatus: 'Состояние задачи',
-      checking: 'Проверка',
-      checkingEllipsis: 'Проверка…',
-      registered: 'Создана',
-      unregistered: 'Не создана',
-      unknown: 'Неизвестно',
-      taskScheduleNote1: 'Задача запускает Koala Clash с правами администратора без запроса UAC',
-      taskScheduleNote2: 'Чтобы создать задачу, Koala Clash перезапустится от имени администратора',
-      taskScheduleNote3:
-        'Без задачи для TUN придётся запускать Koala Clash от имени администратора вручную',
-      authorized: 'Права выданы',
-      unauthorized: 'Права не выданы',
-      revokeAuthorization: 'Отозвать права',
-      authorizeCore: 'Выдать права',
-      grantNote1: 'Права нужны ядру для TUN',
-      grantNote2: 'Права выдаются каждой сборке ядра отдельно',
-      unregisterTaskSchedule: 'Удалить задачу',
-      registerTaskSchedule: 'Создать задачу'
-    },
-    serviceModal: {
-      title: 'Служба Koala Clash',
-      serviceStatus: 'Состояние службы',
-      connectionStatus: 'Подключение к службе',
-      checking: 'Проверка',
-      checkingEllipsis: 'Проверка…',
-      running: 'Работает',
-      stopped: 'Остановлена',
-      notInstalled: 'Не установлена',
-      needInit: 'Требуется инициализация',
-      unknownStatus: 'Неизвестный статус',
-      connected: 'Подключено',
-      disconnected: 'Отключено',
-      connectionChecking: 'Проверка',
-      connectionCheckingEllipsis: 'Проверка…',
-      unknown: 'Неизвестно',
-      description1: 'Служба управляет ядром и системным прокси с правами администратора',
-      description2: 'Если служба не установлена, часть расширенных функций будет недоступна',
-      description3: 'Пока работают только установка службы и базовое управление ею',
-      description4: 'Функция в разработке, отчёты об ошибках по ней пока не нужны',
-      installService: 'Установить службу',
-      init: 'Инициализировать',
-      restart: 'Перезапустить',
-      stop: 'Остановить',
-      start: 'Запустить',
-      uninstall: 'Удалить'
-    },
     interfaceModal: {
       title: 'Информация о сети'
     }
@@ -888,11 +849,6 @@ export default {
 
   sysproxy: {
     pacEditorTitle: 'Изменить PAC-скрипт'
-  },
-
-  notifications: {
-    taskScheduleManagement: 'Задача в планировщике',
-    coreAuthManagement: 'Права ядра'
   },
 
   guide: {

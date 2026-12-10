@@ -1,4 +1,5 @@
-import { MD5 } from 'crypto-js'
+import { md5 } from '@noble/hashes/legacy.js'
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js'
 
 export class HashType {
   private hashValue: string
@@ -8,7 +9,8 @@ export class HashType {
   }
 
   static makeHash(data: string): HashType {
-    const hash = MD5(data).toString()
+    // mihomo names a provider file without `path` by the MD5 of its URL
+    const hash = bytesToHex(md5(utf8ToBytes(data)))
     return new HashType(hash)
   }
 
