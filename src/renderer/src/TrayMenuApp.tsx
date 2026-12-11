@@ -450,15 +450,13 @@ const TrayMenuApp: React.FC = () => {
                         </span>
                       )}
                       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flag-emoji truncate text-[13px] leading-tight font-semibold">
+                        <span className="truncate text-[13px] leading-tight font-semibold">
                           {group.name}
                         </span>
                         {/* The delay follows the current host it belongs to. Only a measured one:
                             the group test button is right there, a gauge icon would only confuse */}
                         <span className="flex min-w-0 items-center gap-1.5 text-xs leading-tight">
-                          <span className="flag-emoji truncate text-muted-foreground">
-                            {group.now}
-                          </span>
+                          <span className="truncate text-muted-foreground">{group.now}</span>
                           {currentLabel && currentDelay !== undefined && (
                             <>
                               {/* Same hairline as between the traffic numbers on the home screen */}
@@ -541,7 +539,7 @@ const TrayMenuApp: React.FC = () => {
                               onClick={() => onSelectProxy(group, proxy.name)}
                               className="flex min-w-0 flex-1 cursor-pointer items-center pr-1 pl-2.5 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
                             >
-                              <span className="flag-emoji truncate" title={proxy.name}>
+                              <span className="truncate" title={proxy.name}>
                                 {proxy.name}
                               </span>
                             </button>
@@ -579,7 +577,7 @@ const TrayMenuApp: React.FC = () => {
             onValueChange={onChangeProfile}
             disabled={pendingProfile !== null}
           >
-            <SelectTrigger size="sm" className="flag-emoji min-w-0 flex-1 bg-card/50">
+            <SelectTrigger size="sm" className="min-w-0 flex-1 bg-card/50">
               {/* One left-aligned group, so the spinner cannot push the name around */}
               <span className="flex min-w-0 items-center gap-1.5">
                 <span className="min-w-0 truncate">
@@ -588,7 +586,7 @@ const TrayMenuApp: React.FC = () => {
                 {pendingProfile !== null && <Spinner className="size-3.5 shrink-0" />}
               </span>
             </SelectTrigger>
-            <SelectContent className="flag-emoji">
+            <SelectContent>
               {profiles.map((item) => (
                 <SelectItem key={item.id} value={item.id}>
                   {item.name}

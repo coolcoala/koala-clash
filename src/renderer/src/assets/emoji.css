@@ -1,0 +1,25 @@
+/*
+ * Windows has no flag emoji of its own: Segoe UI Emoji draws 🇳🇱 as the letters «NL».
+ * Twemoji fills in only the flag characters (unicode-range), so its digits, # and * never
+ * replace text and every other emoji stays native. In the stacks it comes after
+ * Apple Color Emoji (macOS keeps its flags) and before Segoe UI Emoji.
+ * Imported by main.css and traymenu.css.
+ */
+@font-face {
+  font-family: 'twemoji';
+  src: url('./twemoji.woff2') format('woff2');
+  unicode-range:
+    U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, U+E006C, U+E006E, U+E0073-E0074,
+    U+E0077, U+E007F;
+}
+
+/* Tailwind's default stacks with 'twemoji' added */
+@theme {
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', 'Noto Sans', Arial,
+    sans-serif, 'Apple Color Emoji', 'twemoji', 'Segoe UI Emoji', 'Segoe UI Symbol',
+    'Noto Color Emoji';
+  --font-mono:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace, 'Apple Color Emoji', 'twemoji';
+}

@@ -150,7 +150,7 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
     ...new Set([...targets, ...(targetMissing || !value.proxy ? [] : [value.proxy])])
   ].filter((p) => ruleTarget(p) === 'proxy')
   const targetItem = (proxy: string, text: string): React.JSX.Element => (
-    <SelectItem key={proxy} value={proxy} className="flag-emoji">
+    <SelectItem key={proxy} value={proxy}>
       <RuleTargetLabel kind={ruleTarget(proxy)} label={text} />
     </SelectItem>
   )
@@ -303,7 +303,7 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
                 >
                   <SelectValue placeholder={t('pages.rules.editor.chooseGroup')}>
                     {targetMissing ? (
-                      <span className="flag-emoji flex min-w-0 items-center gap-1.5">
+                      <span className="flex min-w-0 items-center gap-1.5">
                         <TriangleAlert className="size-4 shrink-0 text-warning" />
                         <span className="truncate line-through decoration-warning/70">
                           {value.proxy}

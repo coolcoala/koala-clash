@@ -469,14 +469,14 @@ const Home: React.FC = () => {
 
           {/* Group & Proxy selectors */}
           {firstGroup && (
-            <div className="flag-emoji flex flex-col items-center mx-auto w-full max-w-3xs max-h-16">
+            <div className="flex flex-col items-center mx-auto w-full max-w-3xs max-h-16">
               <div
                 data-guide="home-group-selector"
                 className="w-full cursor-pointer"
                 onClick={() => navigate('/proxies', { state: { fromHome: true } })}
               >
                 <div className="flex items-center justify-between h-9 rounded-2xl border border-stroke pl-3 pr-1 py-3 backdrop-blur-xl bg-card/50 transition-colors hover:bg-card/70">
-                  <div className="flag-emoji text-sm truncate max-w-52">
+                  <div className="text-sm truncate max-w-52">
                     {firstGroup.now || firstGroup.name}
                   </div>
                   <ChevronRight />

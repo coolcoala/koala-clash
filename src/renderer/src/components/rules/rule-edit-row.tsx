@@ -125,7 +125,7 @@ const RuleEditRow: React.FC<Props> = (props) => {
         )}
       </span>
       {props.problem?.kind === 'target' ? (
-        <span className="flag-emoji flex min-w-0 items-center justify-end gap-1.5 text-sm text-muted-foreground">
+        <span className="flex min-w-0 items-center justify-end gap-1.5 text-sm text-muted-foreground">
           <span className="flex w-5 shrink-0 justify-center">
             <TriangleAlert className="size-4 text-warning" />
           </span>

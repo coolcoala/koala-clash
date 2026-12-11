@@ -96,6 +96,10 @@ export function Group(props: {
 // true inside a well: rows get the compact look, and deeper dependents stay in the same well
 const WellContext = React.createContext(false)
 
+// Lines between rows in a well, also above deeper dependents: the card's divide-border
+// shows up brighter on the well's tint
+const wellDivider = 'divide-y divide-black/[0.06] dark:divide-white/[0.07]'
+
 /*
  * Dependent settings open in a "well" under their parent row: an inset panel inside the card.
  * Only one level: dependents of a row that is already in a well appear as its siblings there.
@@ -115,11 +119,20 @@ export function Nested(props: { open: boolean; children?: React.ReactNode }): Re
           className="overflow-hidden"
         >
           {inWell ? (
-            <div className="divide-y divide-border border-t border-border">{props.children}</div>
+            <div
+              className={cn(wellDivider, 'border-t border-black/[0.06] dark:border-white/[0.07]')}
+            >
+              {props.children}
+            </div>
           ) : (
             <div className="px-3 pb-3">
               <WellContext.Provider value={true}>
-                <div className="divide-y divide-black/[0.06] overflow-hidden rounded-lg border border-black/[0.06] bg-black/[0.04] dark:divide-white/[0.07] dark:border-white/[0.06] dark:bg-black/25">
+                <div
+                  className={cn(
+                    wellDivider,
+                    'overflow-hidden rounded-lg border border-black/[0.06] bg-black/[0.04] dark:border-white/[0.06] dark:bg-black/25'
+                  )}
+                >
                   {props.children}
                 </div>
               </WellContext.Provider>

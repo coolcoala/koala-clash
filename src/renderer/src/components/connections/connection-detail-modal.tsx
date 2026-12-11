@@ -162,7 +162,7 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
 
   return (
     <Dialog open={true} onOpenChange={(open) => { if (!open) onClose() }}>
-      <DialogContent className="max-w-md flag-emoji" showCloseButton={false}>
+      <DialogContent className="max-w-md" showCloseButton={false}>
         <DialogHeader>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">

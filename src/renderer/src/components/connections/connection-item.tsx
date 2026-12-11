@@ -147,9 +147,7 @@ const ConnectionItemComponent: React.FC<Props> = ({
                 {info.metadata.type}({info.metadata.network.toUpperCase()})
               </span>
               <span className="text-xs text-muted-foreground/40">|</span>
-              <span className="flag-emoji text-xs text-muted-foreground truncate">
-                {info.chains[0]}
-              </span>
+              <span className="text-xs text-muted-foreground truncate">{info.chains[0]}</span>
               <span className="text-xs text-muted-foreground/40">|</span>
               <span className="text-xs text-muted-foreground tabular-nums">
                 ↑ {uploadTraffic} ↓ {downloadTraffic}

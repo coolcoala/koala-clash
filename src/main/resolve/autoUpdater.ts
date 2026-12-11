@@ -32,12 +32,21 @@ export async function checkUpdate(): Promise<AppVersion | undefined> {
     responseType: 'text'
   })
   const latest = parseYaml<AppVersion>(res.data)
-  const currentVersion = app.getVersion()
-  if (latest.version !== currentVersion) {
-    return latest
-  } else {
-    return undefined
+  return isNewerVersion(latest.version, app.getVersion()) ? latest : undefined
+}
+
+// Releases are x.y.z. An older latest release, e.g. under a build made after it, is no update;
+// versions in another form are only told apart.
+export function isNewerVersion(version: string, than: string): boolean {
+  const parse = (v: string): number[] | undefined => {
+    const parts = v.split('.')
+    return parts.length === 3 && parts.every((p) => /^\d+$/.test(p)) ? parts.map(Number) : undefined
   }
+  const a = parse(version)
+  const b = parse(than)
+  if (!a || !b) return version !== than
+  const i = a.findIndex((n, j) => n !== b[j])
+  return i !== -1 && a[i] > b[i]
 }
 
 export async function downloadAndInstallUpdate(version: string): Promise<void> {

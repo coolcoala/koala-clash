@@ -71,10 +71,15 @@
   ; The core runs through the service by default: installed here, started again after an update.
   ; The app binds it to its user on first start. A stopped service forgets its core, the app
   ; starts the core again once it runs.
+  ; The service runs as SYSTEM: outside Program Files, where users can write, it and the cores run
+  ; from a copy in the service's own directory. `service install` makes it, `service stage`
+  ; refreshes it on an update and points the service at it.
   nsExec::ExecToStack '"$SYSDIR\sc.exe" query ${KOALA_SERVICE_NAME}'
   Pop $R8
   Pop $R9
   ${If} $R8 == 0
+    nsExec::ExecToLog '"$INSTDIR\resources\files\koala-clash-service.exe" service stage'
+    Pop $R8
     nsExec::ExecToLog '"$SYSDIR\net.exe" start ${KOALA_SERVICE_NAME}'
   ${Else}
     nsExec::ExecToLog '"$INSTDIR\resources\files\koala-clash-service.exe" service install'
@@ -92,5 +97,8 @@
     nsExec::ExecToStack '"$SYSDIR\sc.exe" delete ${KOALA_SERVICE_NAME}'
     Pop $R8
     Pop $R9
+    ; The copy the service ran from when the app was outside Program Files (paths.AppDir in the
+    ; service)
+    RMDir /r "C:\ProgramData\koala-clash\app"
   ${endIf}
 !macroend

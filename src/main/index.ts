@@ -16,7 +16,7 @@ import { init } from './utils/init'
 import path, { join } from 'path'
 import { initShortcut } from './resolve/shortcut'
 import { execSync, spawn } from 'child_process'
-import { createElevateTaskSync, syncTaskLauncherSync } from './sys/misc'
+import { createElevateTaskSync, elevateTaskRunsThisAppSync, syncTaskLauncherSync } from './sys/misc'
 import { syncAutoRun } from './sys/autoRun'
 import { prepareService } from './service/setup'
 import { initProfileUpdater } from './core/profileUpdater'
@@ -130,6 +130,8 @@ if (
       }
       if (!existsSync(path.join(taskDir(), 'koala-clash-run.exe'))) {
         throw new Error('koala-clash-run.exe not found', { cause: createError })
+      } else if (!elevateTaskRunsThisAppSync()) {
+        throw new Error('koala-clash-run starts another copy of the app', { cause: createError })
       } else {
         execSync('%SystemRoot%\\System32\\schtasks.exe /run /tn koala-clash-run')
       }

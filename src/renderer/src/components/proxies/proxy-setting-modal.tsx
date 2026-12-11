@@ -59,7 +59,7 @@ const ProxySettingModal: React.FC<Props> = (props) => {
       }}
     >
       <DialogContent
-        className="flag-emoji w-120 sm:max-w-none max-h-[calc(100vh-120px)] flex flex-col min-h-0"
+        className="w-120 sm:max-w-none max-h-[calc(100vh-120px)] flex flex-col min-h-0"
         showCloseButton={false}
       >
         <DialogHeader className="pb-0">

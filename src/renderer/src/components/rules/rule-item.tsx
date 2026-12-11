@@ -39,7 +39,7 @@ export const RuleTargetLabel: React.FC<{
   return (
     <span
       className={cn(
-        'flag-emoji flex min-w-0 items-center gap-1.5 text-sm',
+        'flex min-w-0 items-center gap-1.5 text-sm',
         end && 'justify-end',
         kind === 'direct' && 'text-muted-foreground',
         className

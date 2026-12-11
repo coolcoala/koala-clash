@@ -147,13 +147,30 @@ export async function deleteElevateTask(): Promise<void> {
   }
 }
 
-export async function checkElevateTask(): Promise<boolean> {
+// The task starts the app it was created for. After the app moved to another folder it would
+// start the old path, and the copy that hands over to it would quit with nothing left running.
+export function elevateTaskRunsThisAppSync(): boolean {
+  let xml: string
   try {
-    execSync(`%SystemRoot%\\System32\\schtasks.exe /query /tn "koala-clash-run"`, { stdio: 'pipe' })
-    return true
+    // schtasks writes in the console's code page; in any other than UTF-8 a path outside ASCII
+    // does not match, and the task is not used
+    xml = execSync(
+      'chcp 65001 >nul & %SystemRoot%\\System32\\schtasks.exe /query /tn "koala-clash-run" /xml',
+      { stdio: 'pipe', windowsHide: true }
+    ).toString('utf8')
   } catch {
     return false
   }
+  const entities: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
+  const args = xml
+    .match(/<Arguments>([^<]*)<\/Arguments>/)?.[1]
+    .replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => entities[name])
+  const target = args?.match(/^"([^"]+)"/)?.[1]
+  return !!target && path.resolve(target).toLowerCase() === path.resolve(exePath()).toLowerCase()
+}
+
+export async function checkElevateTask(): Promise<boolean> {
+  return elevateTaskRunsThisAppSync()
 }
 
 export function resetAppConfig(): void {

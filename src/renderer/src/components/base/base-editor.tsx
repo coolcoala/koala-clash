@@ -176,7 +176,7 @@ export const BaseEditor: React.FC<Props> = (props) => {
         comments: true, // Suggestions for comments.
         other: true // Suggestions for other items.
       },
-      fontFamily: `Maple Mono NF CN,Fira Code, JetBrains Mono, Roboto Mono, "Source Code Pro", Consolas, Menlo, Monaco, monospace, "Courier New", "Apple Color Emoji", "Noto Color Emoji"`,
+      fontFamily: `Maple Mono NF CN,Fira Code, JetBrains Mono, Roboto Mono, "Source Code Pro", Consolas, Menlo, Monaco, monospace, "Courier New", "Apple Color Emoji", twemoji, "Noto Color Emoji"`,
       fontLigatures: true, // Enable ligatures.
       smoothScrolling: true, // Disable smooth scrolling when animations are off.
       renderSideBySide: diffRenderSideBySide, // Side-by-side diff.

@@ -40,7 +40,7 @@ const LogItem: React.FC<Props> = ({ seq, type, payload, time, clock }) => {
       >
         {type === 'warning' ? 'warn' : type}
       </span>
-      <span className="flag-emoji min-w-0 break-words text-[13px] leading-5">{payload}</span>
+      <span className="min-w-0 break-words text-[13px] leading-5">{payload}</span>
     </div>
   )
 }

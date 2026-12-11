@@ -120,7 +120,7 @@ const ProxyItem: React.FC<Props> = React.memo((props) => {
         <div className="flex gap-1">
           <div className="flex flex-col gap-0 flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="flag-emoji text-sm truncate" title={proxy.name}>
+              <span className="text-sm truncate" title={proxy.name}>
                 {proxy.name}
               </span>
             </div>

@@ -319,7 +319,7 @@ const Proxies: React.FC = () => {
                   )}
                   <div className="flex flex-col gap-0.5 min-w-0">
                     <div className="flex items-center gap-2">
-                      <span className="flag-emoji text-sm font-semibold truncate leading-tight">
+                      <span className="text-sm font-semibold truncate leading-tight">
                         {group.name}
                       </span>
                       <Badge
@@ -332,7 +332,7 @@ const Proxies: React.FC = () => {
                         {group.type}
                       </Badge>
                     </div>
-                    <span className="flag-emoji text-xs text-muted-foreground truncate leading-tight">
+                    <span className="text-xs text-muted-foreground truncate leading-tight">
                       {group.now}
                     </span>
                   </div>
