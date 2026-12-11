@@ -1,3 +1,7 @@
+## 1.7.1
+
+- hotfix
+
 ## 1.7.0
 
 - redesigned pages: settings, rules, modal edit & add profile
