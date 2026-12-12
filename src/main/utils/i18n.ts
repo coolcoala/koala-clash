@@ -131,6 +131,7 @@ const enUS: LocaleTranslations = {
     downloadCancelled: 'Download cancelled',
     downloadFailed: "Couldn't download the update",
     userCancelledDownload: 'Download cancelled',
+    updateElevationDeclined: 'Update cancelled: installing it needs administrator rights',
     coreUnreachable: "The core isn't responding",
     unknown: 'Unknown error'
   },
@@ -260,6 +261,7 @@ const ruRU: LocaleTranslations = {
     downloadCancelled: 'Загрузка отменена',
     downloadFailed: 'Не удалось скачать обновление',
     userCancelledDownload: 'Загрузка отменена',
+    updateElevationDeclined: 'Обновление отменено: для установки нужны права администратора',
     coreUnreachable: 'Ядро не отвечает',
     unknown: 'Неизвестная ошибка'
   },

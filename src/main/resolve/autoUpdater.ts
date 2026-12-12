@@ -14,6 +14,7 @@ import { disableSysProxy } from '../sys/sysproxy'
 import { t } from '../utils/i18n'
 import { getAppConfig } from '../config/app'
 import { installAppUpdate } from '../service/api'
+import { isElevationCancelled, startElevated } from '../utils/elevation'
 
 let downloadCancelToken: CancelTokenSource | null = null
 
@@ -148,10 +149,7 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
       return
     }
     if (file.endsWith('.exe')) {
-      spawn(path.join(dataDir(), file), ['/S', '--force-run'], {
-        detached: true,
-        stdio: 'ignore'
-      }).unref()
+      await startInstaller(path.join(dataDir(), file), ['/S', '--force-run'])
     }
     if (file.endsWith('.7z')) {
       await copyFile(path.join(resourcesFilesDir(), '7za.exe'), path.join(dataDir(), '7za.exe'))
@@ -182,7 +180,11 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
         shell.openPath(path.join(dataDir(), file))
       }
     }
-  } catch (e) {
+  } catch (caught) {
+    // A dismissed UAC prompt fails the update like other errors: the dialog shows why and unlocks
+    const e = isElevationCancelled(caught)
+      ? new Error(t('error.updateElevationDeclined'), { cause: caught })
+      : caught
     await rm(path.join(dataDir(), file), { force: true })
     mainWindow?.setProgressBar(-1)
     if (axios.isCancel(e)) {
@@ -209,6 +211,25 @@ export async function cancelUpdate(): Promise<void> {
   if (downloadCancelToken) {
     downloadCancelToken.cancel(t('error.userCancelledDownload'))
     downloadCancelToken = null
+  }
+}
+
+// The installer asks for administrator rights (perMachine). An elevated app starts it directly.
+// From an unelevated one, as in service mode, Windows refuses with ERROR_ELEVATION_REQUIRED, which
+// Node reports as EACCES; the installer then goes through the UAC prompt.
+async function startInstaller(installer: string, args: string[]): Promise<void> {
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const child = spawn(installer, args, { detached: true, stdio: 'ignore' })
+      child.once('error', reject)
+      child.once('spawn', () => {
+        child.unref()
+        resolve()
+      })
+    })
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== 'EACCES') throw e
+    await startElevated(installer, args)
   }
 }
 
