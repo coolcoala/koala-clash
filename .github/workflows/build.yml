@@ -152,6 +152,15 @@ jobs:
             7z a $_.FullName PORTABLE
           }
 
+      # Use the final GitHub asset names before generating either checksum list.
+      - name: Normalize release filenames
+        shell: bash
+        run: |
+          for file in dist/"Koala Clash_"*; do
+            [[ -f "$file" ]] || continue
+            mv "$file" "${file/Koala Clash_/Koala.Clash_}"
+          done
+
       - name: Generate latest.yml
         shell: bash
         run: SKIP_CHANGELOG=1 bun run updater

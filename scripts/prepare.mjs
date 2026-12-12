@@ -54,7 +54,7 @@ async function getLatestAlphaVersion() {
 }
 
 /* ======= mihomo release ======= */
-const MIHOMO_VERSION = 'v1.19.34'
+const MIHOMO_VERSION = 'v1.19.35'
 const MIHOMO_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download`
 
 const MIHOMO_MAP = {

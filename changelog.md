@@ -1,3 +1,9 @@
+## 1.7.3
+
+- Updated the bundled Mihomo core to v1.19.35 with fixes for IPv6 in TUN mode and DNS lookups during connection resets.
+- Fixed reuse of expired XHTTP connections, UDP routing loops and case-sensitive domain matching in Mihomo.
+- Fixed update checksum filenames to match the packages published on GitHub.
+
 ## 1.7.2
 
 - Reduced idle CPU and GPU usage on the home screen and improved sorting for large connection lists.

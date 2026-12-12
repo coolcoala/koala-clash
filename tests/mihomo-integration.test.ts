@@ -72,7 +72,7 @@ it.runIf(existsSync(binary))(
     try {
       await Promise.all(await startCore())
       expect(getCoreState().status).toBe('running')
-      expect((await mihomoVersion()).version).toMatch(/^v?\d+\.\d+\.\d+/)
+      expect((await mihomoVersion()).version).toBe('v1.19.35')
       expect((await mihomoProxies()).proxies['fixture-vision']).toBeDefined()
       expect(await parkForStatus(() => true)).toBe(false)
       expect((await mihomoConfig()).mode).toBe('rule')

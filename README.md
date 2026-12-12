@@ -14,7 +14,7 @@
 - [x] Out-of-the-box Tun mode without service mode
 - [x] Multiple color themes
 - [x] Support for most Mihomo configuration options
-- [x] Bundled Mihomo v1.19.34 with SHA-256 verification and optional alpha builds
+- [x] Bundled Mihomo v1.19.35 with SHA-256 verification and optional alpha builds
 
 The stable release and its per-platform digests are pinned in `scripts/prepare.mjs` and
 `scripts/mihomo-checksums.json`. To test only the network engine, run
