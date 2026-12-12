@@ -1,7 +1,7 @@
-import React, { createContext, useContext, ReactNode } from 'react'
+import React, { createContext, use, ReactNode } from 'react'
 import { toast } from 'sonner'
 import useSWR from 'swr'
-import { getAppConfig, patchAppConfig as patch } from '@renderer/utils/ipc'
+import { getAppConfig, patchAppConfig as patch, onIpc } from '@renderer/utils/ipc'
 
 interface AppConfigContextType {
   appConfig: AppConfig | undefined
@@ -25,23 +25,20 @@ export const AppConfigProvider: React.FC<{ children: ReactNode }> = ({ children 
   }
 
   React.useEffect(() => {
-    window.electron.ipcRenderer.on('appConfigUpdated', () => {
+    return onIpc('appConfigUpdated', () => {
       mutateAppConfig()
     })
-    return (): void => {
-      window.electron.ipcRenderer.removeAllListeners('appConfigUpdated')
-    }
-  }, [])
+  }, [mutateAppConfig])
 
   return (
-    <AppConfigContext.Provider value={{ appConfig, mutateAppConfig, patchAppConfig }}>
+    <AppConfigContext value={{ appConfig, mutateAppConfig, patchAppConfig }}>
       {children}
-    </AppConfigContext.Provider>
+    </AppConfigContext>
   )
 }
 
 export const useAppConfig = (): AppConfigContextType => {
-  const context = useContext(AppConfigContext)
+  const context = use(AppConfigContext)
   if (context === undefined) {
     throw new Error('useAppConfig must be used within an AppConfigProvider')
   }

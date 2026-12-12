@@ -30,7 +30,14 @@ import ConnectionTable from '@renderer/components/connections/connection-table'
 import ProcessItem, { ProcessGroup } from '@renderer/components/connections/process-item'
 import ConnectionsEmpty from '@renderer/components/connections/connections-empty'
 import { Virtuoso } from 'react-virtuoso'
-import dayjs from 'dayjs'
+import { toast } from 'sonner'
+import {
+  bulkConnectionIds,
+  connectionsForProcess,
+  filterConnections,
+  processKey,
+  sortConnections
+} from '@renderer/utils/connections'
 import ConnectionDetailModal from '@renderer/components/connections/connection-detail-modal'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { includesIgnoreCase } from '@renderer/utils/includes'
@@ -87,18 +94,23 @@ const Connections: React.FC = () => {
   const closedConnections = useConnectionsStore((s) => s.closed)
   const isPaused = useConnectionsStore((s) => s.isPaused)
   const togglePause = useConnectionsStore((s) => s.togglePause)
-  const removeClosedById = useConnectionsStore((s) => s.removeClosedById)
-  const clearAllClosed = useConnectionsStore((s) => s.clearAllClosed)
+  const clearClosed = useConnectionsStore((s) => s.clearClosed)
 
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false)
   const [selected, setSelected] = useState<ControllerConnectionDetail>()
 
   const [tab, setTab] = useState('active')
   const [viewMode, setViewMode] = useState<'list' | 'table'>(connectionViewMode)
-  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(new Set(connectionTableColumns))
+  const [visibleColumns, setVisibleColumns] = useState<Set<string>>(
+    () => new Set(connectionTableColumns)
+  )
 
   // Two-level navigation: null = process list, string = selected process path
-  const [selectedProcess, setSelectedProcess] = useState<string | null>(null)
+  const [selectedPath, setSelectedPath] = useState<string | null>(null)
+  const isClassicMode = connectionListMode === 'classic'
+  const selectedProcess = isClassicMode ? null : selectedPath
+  const isProcessListView = !isClassicMode && selectedProcess === null
+  const isProcessDetailView = selectedProcess !== null
 
   const columnOptions = useMemo(
     () => [
@@ -129,23 +141,11 @@ const Connections: React.FC = () => {
 
   // Build process groups from connections
   const processGroups = useMemo(() => {
-    const groupMap = new Map<
-      string,
-      {
-        processPath: string
-        processName: string
-        activeCount: number
-        closedCount: number
-        totalUpload: number
-        totalDownload: number
-        totalUploadSpeed: number
-        totalDownloadSpeed: number
-      }
-    >()
+    if (!isProcessListView) return []
+    const groupMap = new Map<string, ProcessGroup>()
 
     const addToGroup = (conn: ControllerConnectionDetail, isActive: boolean) => {
-      const processPath =
-        conn.metadata.processPath || conn.metadata.process || conn.metadata.sourceIP || ''
+      const processPath = processKey(conn)
       const processName = conn.metadata.process || conn.metadata.sourceIP || ''
       const existing = groupMap.get(processPath)
       if (existing) {
@@ -183,7 +183,7 @@ const Connections: React.FC = () => {
     })
 
     return groups
-  }, [activeConnections, closedConnections])
+  }, [activeConnections, closedConnections, isProcessListView])
 
   const filteredProcessGroups = useMemo(() => {
     if (filter === '') return processGroups
@@ -195,104 +195,53 @@ const Connections: React.FC = () => {
     })
   }, [processGroups, filter])
 
+  const activeInScope = useMemo(
+    () => connectionsForProcess(activeConnections, selectedProcess),
+    [activeConnections, selectedProcess]
+  )
+  const closedInScope = useMemo(
+    () => connectionsForProcess(closedConnections, selectedProcess),
+    [closedConnections, selectedProcess]
+  )
+
+  const rows = tab === 'active' ? activeInScope : closedInScope
   const filteredConnections = useMemo(() => {
-    const connections = tab === 'active' ? activeConnections : closedConnections
+    if (isProcessListView) return []
+    const filtered = filterConnections(rows, filter)
+    // Table sorting includes the list order as a tie-breaker in the same pass.
+    return viewMode === 'list'
+      ? sortConnections(filtered, connectionOrderBy, connectionDirection)
+      : filtered
+  }, [rows, filter, viewMode, isProcessListView, connectionOrderBy, connectionDirection])
 
-    let filtered = connections
-
-    // When a process is selected, filter by process
-    if (selectedProcess !== null) {
-      filtered = filtered.filter((conn) => {
-        const connProcessPath =
-          conn.metadata.processPath || conn.metadata.process || conn.metadata.sourceIP || ''
-        return connProcessPath === selectedProcess
-      })
-    }
-
-    if (filter !== '') {
-      filtered = filtered.filter((connection) => {
-        const searchableFields = [
-          connection.metadata.process,
-          connection.metadata.host,
-          connection.metadata.sniffHost,
-          connection.metadata.destinationIP,
-          connection.metadata.remoteDestination,
-          connection.metadata.sourceIP,
-          connection.chains?.[0],
-          connection.rule,
-          connection.rulePayload
-        ]
-          .filter(Boolean)
-          .join(' ')
-
-        return includesIgnoreCase(searchableFields, filter)
-      })
-    }
-
-    if (connectionOrderBy) {
-      filtered = [...filtered].sort((a, b) => {
-        if (connectionDirection === 'asc') {
-          switch (connectionOrderBy) {
-            case 'time':
-              return dayjs(b.start).unix() - dayjs(a.start).unix()
-            case 'upload':
-              return a.upload - b.upload
-            case 'download':
-              return a.download - b.download
-            case 'uploadSpeed':
-              return (a.uploadSpeed || 0) - (b.uploadSpeed || 0)
-            case 'downloadSpeed':
-              return (a.downloadSpeed || 0) - (b.downloadSpeed || 0)
-            case 'process':
-              return (a.metadata.process || '').localeCompare(b.metadata.process || '')
-          }
-        } else {
-          switch (connectionOrderBy) {
-            case 'time':
-              return dayjs(a.start).unix() - dayjs(b.start).unix()
-            case 'upload':
-              return b.upload - a.upload
-            case 'download':
-              return b.download - a.download
-            case 'uploadSpeed':
-              return (b.uploadSpeed || 0) - (a.uploadSpeed || 0)
-            case 'downloadSpeed':
-              return (b.downloadSpeed || 0) - (a.downloadSpeed || 0)
-            case 'process':
-              return (b.metadata.process || '').localeCompare(a.metadata.process || '')
-          }
+  const closeConnections = useCallback(
+    async (ids: string[] | null): Promise<void> => {
+      if (tab === 'closed') return clearClosed(ids)
+      try {
+        if (ids === null) {
+          await mihomoCloseAllConnections()
+          return
         }
-      })
-    }
-
-    return filtered
-  }, [
-    activeConnections,
-    closedConnections,
-    filter,
-    connectionDirection,
-    connectionOrderBy,
-    tab,
-    selectedProcess
-  ])
-
-  const closeAllConnections = useCallback((): void => {
-    if (tab === 'active') {
-      mihomoCloseAllConnections()
-    } else {
-      clearAllClosed()
-    }
-  }, [tab, clearAllClosed])
+        // A single process can have thousands of sockets. Limit concurrent IPC calls
+        // and continue if a connection disappears before its close request arrives.
+        let firstError: PromiseRejectedResult | undefined
+        for (let i = 0; i < ids.length; i += 16) {
+          const results = await Promise.allSettled(ids.slice(i, i + 16).map(mihomoCloseConnection))
+          firstError ??= results.find((result) => result.status === 'rejected')
+        }
+        if (firstError) toast.error(String(firstError.reason))
+      } catch (error) {
+        toast.error(String(error))
+      }
+    },
+    [tab, clearClosed]
+  )
 
   const closeConnection = useCallback(
     (id: string): void => {
-      if (tab === 'active') {
-        mihomoCloseConnection(id)
-      } else {
-        removeClosedById(id)
-      }
+      void closeConnections([id])
     },
-    [tab, removeClosedById]
+    [closeConnections]
   )
 
   const handleColumnWidthChange = useCallback(
@@ -319,13 +268,7 @@ const Connections: React.FC = () => {
   const handleOrderByChange = useCallback(
     async (value: string) => {
       await patchAppConfig({
-        connectionOrderBy: value as
-          | 'time'
-          | 'upload'
-          | 'download'
-          | 'uploadSpeed'
-          | 'downloadSpeed'
-          | 'process'
+        connectionOrderBy: value as AppConfig['connectionOrderBy']
       })
     },
     [patchAppConfig]
@@ -354,13 +297,13 @@ const Connections: React.FC = () => {
   )
 
   const handleProcessClick = useCallback((processPath: string) => {
-    setSelectedProcess(processPath)
+    setSelectedPath(processPath)
     setFilter('')
     setTab('active')
   }, [])
 
   const handleBackToProcesses = useCallback(() => {
-    setSelectedProcess(null)
+    setSelectedPath(null)
     setFilter('')
   }, [])
 
@@ -369,37 +312,10 @@ const Connections: React.FC = () => {
   const selectedProcessName = useMemo(() => {
     if (selectedProcess === null) return ''
     if (selectedProcessAppName) return selectedProcessAppName
-    const group = processGroups.find((g) => g.processPath === selectedProcess)
-    if (!group) return selectedProcess
-    return group.processName || t('pages.connections.unknownProcess')
-  }, [selectedProcess, selectedProcessAppName, processGroups, t])
-
-  const matchesSelectedProcess = useCallback(
-    (conn: ControllerConnectionDetail) => {
-      const connProcessPath =
-        conn.metadata.processPath || conn.metadata.process || conn.metadata.sourceIP || ''
-      return connProcessPath === selectedProcess
-    },
-    [selectedProcess]
-  )
-
-  const processActiveCount = useMemo(() => {
-    if (selectedProcess === null) return 0
-    return activeConnections.filter(matchesSelectedProcess).length
-  }, [activeConnections, selectedProcess, matchesSelectedProcess])
-
-  const processClosedCount = useMemo(() => {
-    if (selectedProcess === null) return 0
-    return closedConnections.filter(matchesSelectedProcess).length
-  }, [closedConnections, selectedProcess, matchesSelectedProcess])
-
-  // Whether we are in the process list view (level 1) or connections view (level 2)
-  // In classic mode, we never show the process list
-  const isClassicMode = connectionListMode === 'classic'
-  const isProcessListView = !isClassicMode && selectedProcess === null
-  // Inside a process drill-down every row belongs to the same app, so the row
-  // drops the icon and the "process →" prefix; the app is identified in the header instead.
-  const isProcessDetailView = !isClassicMode && selectedProcess !== null
+    const row = activeInScope[0] ?? closedInScope[0]
+    if (!row) return selectedProcess
+    return row.metadata.process || row.metadata.sourceIP || t('pages.connections.unknownProcess')
+  }, [selectedProcess, selectedProcessAppName, activeInScope, closedInScope, t])
 
   const selectedProcessIcon = useProcessIcon(selectedProcess || '', isProcessDetailView)
 
@@ -431,7 +347,7 @@ const Connections: React.FC = () => {
 
   const handleClearFilter = useCallback(() => setFilter(''), [])
 
-  const availableClosedCount = isClassicMode ? closedConnections.length : processClosedCount
+  const availableClosedCount = closedInScope.length
 
   const filterEmptyState = (
     <ConnectionsEmpty
@@ -520,7 +436,7 @@ const Connections: React.FC = () => {
             variant="ghost"
             onClick={async () => {
               // Back in the grouped view, the list of apps shows first
-              setSelectedProcess(null)
+              setSelectedPath(null)
               await patchAppConfig({ connectionListMode: isClassicMode ? 'process' : 'classic' })
             }}
           >
@@ -569,14 +485,11 @@ const Connections: React.FC = () => {
                 }
                 size="icon-sm"
                 variant="ghost"
+                disabled={filteredConnections.length === 0}
                 onClick={() => {
-                  if (filter === '') {
-                    closeAllConnections()
-                  } else {
-                    filteredConnections.forEach((conn) => {
-                      closeConnection(conn.id)
-                    })
-                  }
+                  void closeConnections(
+                    bulkConnectionIds(filteredConnections, selectedProcess, filter)
+                  )
                 }}
               >
                 {tab === 'active' ? (
@@ -646,7 +559,7 @@ const Connections: React.FC = () => {
                 <TabsList>
                   <TabsTrigger value="active" className="gap-2">
                     <Badge variant="default" className="min-w-5 justify-center px-1 leading-none">
-                      {isClassicMode ? activeConnections.length : processActiveCount}
+                      {activeInScope.length}
                     </Badge>
                     <span>{t('pages.connections.active')}</span>
                   </TabsTrigger>
@@ -655,7 +568,7 @@ const Connections: React.FC = () => {
                       variant="destructive"
                       className="min-w-5 justify-center px-1 leading-none"
                     >
-                      {isClassicMode ? closedConnections.length : processClosedCount}
+                      {closedInScope.length}
                     </Badge>
                     <span>{t('pages.connections.closed')}</span>
                   </TabsTrigger>
@@ -761,6 +674,8 @@ const Connections: React.FC = () => {
           <ConnectionTable
             emptyState={connectionsEmptyState}
             connections={filteredConnections}
+            listOrderBy={connectionOrderBy}
+            listDirection={connectionDirection}
             setSelected={setSelected}
             setIsDetailModalOpen={setIsDetailModalOpen}
             close={closeConnection}

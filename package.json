@@ -7,10 +7,11 @@
   "homepage": "https://github.com/coolcoala/koala-clash",
   "scripts": {
     "format": "prettier --write .",
-    "lint": "eslint . --ext .js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix",
-    "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
-    "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
-    "typecheck": "npm run typecheck:node && npm run typecheck:web",
+    "lint": "eslint --max-warnings=0 . --ext .js,.jsx,.cjs,.mjs,.ts,.tsx,.cts,.mts --fix",
+    "typecheck:node": "node node_modules/typescript-native/bin/tsc --noEmit -p tsconfig.node.json --composite false",
+    "typecheck:web": "node node_modules/typescript-native/bin/tsc --noEmit -p tsconfig.web.json --composite false",
+    "typecheck:tests": "node node_modules/typescript-native/bin/tsc --noEmit -p tsconfig.tests.json",
+    "typecheck": "bun run typecheck:node && bun run typecheck:web && bun run typecheck:tests",
     "prepare": "node scripts/prepare.mjs",
     "updater": "node scripts/updater.mjs",
     "checksum": "node scripts/checksum.mjs",
@@ -20,7 +21,14 @@
     "postinstall": "electron-builder install-app-deps",
     "build:win": "electron-vite build && electron-builder --publish never --win",
     "build:mac": "electron-vite build && electron-builder --publish never --mac",
-    "build:linux": "electron-vite build && electron-builder --publish never --linux"
+    "build:linux": "electron-vite build && electron-builder --publish never --linux",
+    "test": "vitest run",
+    "test:electron": "node tests/electron/smoke.mjs",
+    "build:app": "electron-vite build",
+    "profile:renderer": "electron-vite build --mode profiling && node tests/electron/smoke.mjs --profile",
+    "lint:check": "eslint --max-warnings=0 src tests scripts vitest.config.mts electron.vite.config.ts",
+    "check:cycles": "depcruise --config .dependency-cruiser.cjs src",
+    "check:unused": "knip --include files,dependencies"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
@@ -37,45 +45,39 @@
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
-    "@electron-toolkit/eslint-config-prettier": "^3.0.1",
     "@electron-toolkit/eslint-config-ts": "^4.0.0",
     "@electron-toolkit/tsconfig": "^2.0.0",
-    "@eslint-react/eslint-plugin": "^5.30.8",
+    "@eslint-react/eslint-plugin": "^5.30.9",
     "@eslint/js": "^10.0.1",
     "@noble/hashes": "^2.5.0",
-    "@number-flow/react": "^0.6.2",
-    "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/vite": "^4.3.5",
-    "@types/express": "^5.0.6",
-    "@types/node": "^24.10.13",
-    "@types/pubsub-js": "^1.8.6",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "^6.3.1",
-    "autoprefixer": "^10.7.1",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "cmdk": "^1.1.1",
     "dayjs": "^1.11.23",
+    "dependency-cruiser": "18.9.1",
     "driver.js": "^1.14.0",
     "electron": "^45.7.0",
     "electron-builder": "26.18.1",
     "electron-vite": "^6.0.0",
     "electron-window-state": "^5.0.3",
-    "eslint": "^10.16.0",
-    "i18next": "^27.2.11",
+    "eslint": "^10.17.0",
+    "i18next": "^27.2.12",
     "is-ip": "^5.0.1",
     "js-yaml": "^5.6.0",
-    "lucide-react": "^1.89.0",
-    "monaco-editor": "^0.52.2",
+    "knip": "6.55.0",
+    "lucide-react": "^1.91.0",
+    "monaco-editor": "^0.58.0",
     "monaco-yaml": "^5.5.1",
     "motion": "^15.0.2",
     "nanoid": "^6.0.2",
     "next-themes": "^0.4.6",
-    "postcss": "^8.5.34",
+    "playwright": "^1.66.0",
     "prettier": "^3.10.2",
-    "pubsub-js": "^1.9.5",
     "radix-ui": "^1.8.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -84,8 +86,7 @@
     "react-icons": "^5.7.0",
     "react-markdown": "^10.1.0",
     "react-router-dom": "^7.18.7",
-    "react-virtuoso": "^4.18.25",
-    "recharts": "^3.11.3",
+    "react-virtuoso": "^4.18.26",
     "sonner": "^2.0.8",
     "swr": "^2.5.1",
     "tailwind-merge": "^3.7.3",
@@ -93,28 +94,20 @@
     "tsx": "^4.23.15",
     "tw-animate-css": "^1.4.0",
     "types-pac": "^1.0.3",
-    "typescript": "^6.0.3",
+    "typescript": "~6.0.3",
+    "typescript-native": "npm:typescript@7.0.2",
     "vite": "^8.4.2",
-    "vite-plugin-monaco-editor": "1.1.0",
+    "vitest": "^5.1.2",
     "zustand": "^5.1.0"
   },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "electron",
-      "esbuild",
-      "meta-json-schema",
-      "electron-winstaller"
-    ],
-    "patchedDependencies": {
-      "vite-plugin-monaco-editor@1.1.0": "patches/vite-plugin-monaco-editor@1.1.0.patch"
-    },
-    "packageExtensions": {
-      "vite-plugin-monaco-editor@1.1.0": {
-        "dependencies": {
-          "esbuild": "^0.28.0"
-        }
-      }
-    }
-  },
-  "packageManager": "pnpm@10.33.0+sha512.10568bb4a6afb58c9eb3630da90cc9516417abebd3fabbe6739f0ae795728da1491e9db5a544c76ad8eb7570f5c4bb3d6c637b2cb41bfdcdb47fa823c8649319"
+  "packageManager": "bun@1.4.5",
+  "trustedDependencies": [
+    "electron",
+    "esbuild",
+    "meta-json-schema",
+    "electron-winstaller"
+  ],
+  "patchedDependencies": {
+    "monaco-worker-manager@2.0.1": "patches/monaco-worker-manager@2.0.1.patch"
+  }
 }

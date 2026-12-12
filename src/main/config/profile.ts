@@ -1,34 +1,35 @@
 import {
+  mihomoCorePath,
   mihomoProfileWorkDir,
   mihomoTestDir,
   mihomoWorkDir,
   profileBasePath,
-  profileConfigPath,
   profilePatchPath,
   profilePath,
   rulePath
 } from '../utils/dirs'
 import { mkdir, readFile, rm, writeFile } from 'fs/promises'
+import { randomUUID } from 'crypto'
 import { restartCore, testConfigFile, waitForCoreStart } from '../core/manager'
-import { getRuntimeConfig } from '../core/factory'
+import { getRuntimeConfig } from '../core/runtimeConfig'
 import { isConfigRejection, mihomoHotReloadConfig } from '../core/mihomoApi'
 import { CoreError, getCoreState } from '../core/status'
 import { getAppConfig, patchAppConfig } from './app'
 import { getControledMihomoConfig, patchControledMihomoConfig } from './controledMihomo'
 import { ipcMain } from 'electron'
-import { mainWindow } from '..'
+import { mainWindow } from '../windowState'
 import { existsSync } from 'fs'
 import axios, { AxiosResponse } from 'axios'
 import https from 'https'
 import { parseYaml, stringifyYaml } from '../utils/yaml'
-import { defaultProfile } from '../utils/template'
+import { getProfileConfig, getProfileStr, saveProfileConfig } from './profileStore'
 import { dirname, join } from 'path'
 import { deepMerge } from '../utils/merge'
 import { getUserAgent } from '../utils/userAgent'
 import { decodeHeaderText } from '../utils/headers'
 import { getHWID, getDeviceOS, getOSVersion, getDeviceModel } from '../utils/deviceInfo'
 import { t } from '../utils/i18n'
-import { downloadCustomCss } from '../resolve/theme'
+import { downloadCustomCss, saveCustomCss } from '../resolve/theme'
 import {
   applyProfilePatch,
   diffProfile,
@@ -37,7 +38,7 @@ import {
   type PatchOp
 } from '../utils/profilePatch'
 
-let profileConfig: ProfileConfig // profile.yaml
+export { getProfile, getProfileConfig, getProfileStr } from './profileStore'
 
 // Profile operations change the shared config across several awaits, so they run one at a time
 let profileQueue: Promise<unknown> = Promise.resolve()
@@ -48,22 +49,8 @@ function withProfileLock<T>(task: () => Promise<T>): Promise<T> {
   return run
 }
 
-export async function getProfileConfig(force = false): Promise<ProfileConfig> {
-  if (force || !profileConfig) {
-    const data = await readFile(profileConfigPath(), 'utf-8')
-    profileConfig = parseYaml(data) || { items: [] }
-  }
-  if (typeof profileConfig !== 'object') profileConfig = { items: [] }
-  return profileConfig
-}
-
 export async function setProfileConfig(config: ProfileConfig): Promise<void> {
   await withProfileLock(() => saveProfileConfig(config))
-}
-
-async function saveProfileConfig(config: ProfileConfig): Promise<void> {
-  profileConfig = config
-  await writeFile(profileConfigPath(), stringifyYaml(config), 'utf-8')
 }
 
 export async function getProfileItem(id: string | undefined): Promise<ProfileItem | undefined> {
@@ -78,6 +65,7 @@ export async function changeCurrentProfile(id: string): Promise<void> {
 
 async function switchCurrentProfile(id: string): Promise<void> {
   const config = await getProfileConfig()
+  if (!(await getProfileItem(id))) throw new Error('Profile not found')
   const previous = config.current
   config.current = id
   await saveProfileConfig(config)
@@ -133,20 +121,45 @@ async function replaceProfileItem(item: ProfileItem): Promise<void> {
   await saveProfileConfig(config)
 }
 
-export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> {
-  if (item.url && item.type === 'remote') {
-    const config = await getProfileConfig()
-    const duplicate = config.items?.find((existing) => existing.url === item.url && existing.id !== item.id)
-    if (duplicate) {
-      throw new Error(t('error.duplicateProfile'))
-    }
+function checkDuplicateUrl(config: ProfileConfig, item: Partial<ProfileItem>): void {
+  if (item.type !== 'remote' || !item.url) return
+  if (config.items?.some((existing) => existing.url === item.url && existing.id !== item.id)) {
+    throw new Error(t('error.duplicateProfile'))
   }
-  const { item: newItem, hwidLimitSupportUrl, editsDropped } = await createProfile(item)
-  // The download above stays outside the lock, it can take long and changes nothing shared
+}
+
+export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> {
+  // New imports have no id. A refresh can come from an old snapshot in the update queue.
+  const before = await withProfileLock(() => getProfileConfig())
+  const original = item.id ? before.items?.find((i) => i.id === item.id) : undefined
+  if (item.id && !original) return
+  const source = original ?? item
+  checkDuplicateUrl(before, source)
+
+  // Network requests stay outside the lock. No files are written until the item is rechecked.
+  const { item: newItem, data, css, hwidLimitSupportUrl } = await createProfile(source)
   await withProfileLock(async () => {
     const config = await getProfileConfig()
-    const isExisting = !!(await getProfileItem(newItem.id))
-    if (isExisting) {
+    // A removal, settings edit or another completed refresh invalidates the pending result.
+    if (config.items?.find((i) => i.id === newItem.id) !== original) return
+    checkDuplicateUrl(config, newItem)
+
+    let editsDropped = false
+    if (newItem.type === 'remote') {
+      editsDropped = !(await saveDownloadedProfile(newItem.id, data, !newItem.discardEdits))
+      if (css !== undefined) {
+        try {
+          newItem.customCss = await saveCustomCss(css, original?.customCss)
+        } catch {
+          // An optional theme must not prevent a subscription update.
+          newItem.customCss = original?.customCss
+        }
+      }
+    } else {
+      await writeProfileStr(newItem.id, data)
+    }
+
+    if (original) {
       await replaceProfileItem(newItem)
     } else {
       if (!config.items) config.items = []
@@ -154,7 +167,7 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
       await saveProfileConfig(config)
     }
 
-    if (!isExisting || !config.current) {
+    if (!original || !config.current) {
       await switchCurrentProfile(newItem.id)
     } else if (config.current === newItem.id) {
       await enforceGlobalModeRestriction(newItem.id)
@@ -162,15 +175,11 @@ export async function addProfileItem(item: Partial<ProfileItem>): Promise<void> 
       await patchAppConfig({ customTheme: newItem.customCss || 'default.css' })
       mainWindow?.webContents.send('appConfigUpdated')
     }
-  })
 
-  // The profile is already saved at this point, the errors only report to the user
-  if (hwidLimitSupportUrl !== undefined) {
-    throw new Error(`HWID_LIMIT:${hwidLimitSupportUrl}`)
-  }
-  if (editsDropped) {
-    throw new ProfileEditsDroppedError(newItem.name)
-  }
+    // Only report warnings for downloads that actually made it to disk.
+    if (hwidLimitSupportUrl !== undefined) throw new Error(`HWID_LIMIT:${hwidLimitSupportUrl}`)
+    if (editsDropped) throw new ProfileEditsDroppedError(newItem.name)
+  })
 }
 
 export class ProfileEditsDroppedError extends Error {
@@ -300,10 +309,11 @@ async function downloadLogoAsBase64(
 // HWID limit while updating an existing subscription; the profile is still updated in that case.
 export async function createProfile(
   item: Partial<ProfileItem>
-): Promise<{ item: ProfileItem; hwidLimitSupportUrl?: string; editsDropped?: boolean }> {
-  const id = item.id || new Date().getTime().toString(16)
+): Promise<{ item: ProfileItem; data: string; css?: string; hwidLimitSupportUrl?: string }> {
+  const id = item.id || randomUUID()
   let hwidLimitSupportUrl: string | undefined
-  let editsDropped = false
+  let data = item.file ?? ''
+  let css: string | undefined
   const newItem = {
     id,
     name:
@@ -358,7 +368,7 @@ export async function createProfile(
         throw error
       }
 
-      let data: string = res.data
+      data = res.data
       const headers = res.headers
       const hwidLimitKey = Object.keys(headers).find((k) =>
         k.toLowerCase().endsWith('x-hwid-limit')
@@ -501,8 +511,7 @@ export async function createProfile(
             newItem.useProxy && mixedPort
               ? { protocol: 'http', host: '127.0.0.1', port: mixedPort }
               : undefined
-          const existingProfile = await getProfileItem(id)
-          newItem.customCss = await downloadCustomCss(cssUrl, proxyConfig, existingProfile?.customCss)
+          css = await downloadCustomCss(cssUrl, proxyConfig)
         } catch {
           // ignore css download failure
         }
@@ -518,16 +527,10 @@ export async function createProfile(
       } else {
         verifyProfileStr(data)
       }
-      editsDropped = !(await saveDownloadedProfile(id, data, !newItem.discardEdits))
-      break
-    }
-    case 'local': {
-      const data = item.file || ''
-      await writeProfileStr(id, data)
       break
     }
   }
-  return { item: newItem, hwidLimitSupportUrl, editsDropped }
+  return { item: newItem, data, css, hwidLimitSupportUrl }
 }
 
 function verifyProfileStr(data: string): void {
@@ -558,21 +561,8 @@ function verifyProfileStr(data: string): void {
   }
 }
 
-export async function getProfileStr(id: string | undefined): Promise<string> {
-  if (existsSync(profilePath(id || 'default'))) {
-    return await readFile(profilePath(id || 'default'), 'utf-8')
-  } else {
-    return stringifyYaml(defaultProfile)
-  }
-}
-
 export async function getProfileParseStr(id: string | undefined): Promise<string> {
-  let data: string
-  if (existsSync(profilePath(id || 'default'))) {
-    data = await readFile(profilePath(id || 'default'), 'utf-8')
-  } else {
-    data = stringifyYaml(defaultProfile)
-  }
+  const data = await getProfileStr(id)
   const profile = deepMerge(parseYaml<object>(data), {})
   return stringifyYaml(profile)
 }
@@ -580,6 +570,13 @@ export async function getProfileParseStr(id: string | undefined): Promise<string
 // Saves the profile as the user edited it. A subscription also keeps what they changed in it, to be
 // laid over its next versions
 export async function setProfileStr(id: string, content: string): Promise<void> {
+  await withProfileLock(async () => {
+    if (!(await getProfileItem(id))) throw new Error('Profile not found')
+    await saveProfileEdits(id, content)
+  })
+}
+
+async function saveProfileEdits(id: string, content: string): Promise<void> {
   let base = await readProfileBase(id)
   if (base === undefined && (await getProfileItem(id))?.type === 'remote') {
     // Subscriptions downloaded by older versions have no base yet; it is the profile before this edit
@@ -705,15 +702,8 @@ async function writeProfileStr(id: string, content: string): Promise<void> {
     } catch {
       // fall back to restart
     }
-    await restartCore()
+    await restartCoreUntilUp()
   }
-}
-
-export async function getProfile(id: string | undefined): Promise<MihomoConfig> {
-  const profile = await getProfileStr(id)
-  let result = parseYaml<MihomoConfig>(profile)
-  if (typeof result !== 'object') result = {} as MihomoConfig
-  return result
 }
 
 // attachment;filename=xxx.yaml; filename*=UTF-8''%xx%xx%xx
@@ -767,8 +757,7 @@ export async function setFileStr(path: string, content: string): Promise<void> {
 }
 
 export async function getRuleStr(id: string): Promise<string> {
-  // 规则文件不存在属于正常情况（尚未添加自定义规则），不应作为错误抛出，
-  // 否则渲染层无法区分「没有规则」和「读取失败」
+  // Missing files mean no custom rules. Other read failures must reach the renderer.
   if (!existsSync(rulePath(id))) {
     return ''
   }
@@ -780,18 +769,15 @@ export async function setRuleStr(id: string, str: string): Promise<void> {
 }
 
 export async function convertMrsRuleset(filePath: string, behavior: string): Promise<string> {
-  const { exec } = await import('child_process')
+  const { execFile } = await import('child_process')
   const { promisify } = await import('util')
-  const execAsync = promisify(exec)
-  const { mihomoCorePath } = await import('../utils/dirs')
-  const { getAppConfig } = await import('./app')
+  const execAsync = promisify(execFile)
   const { tmpdir } = await import('os')
   const { randomBytes } = await import('crypto')
   const { unlink } = await import('fs/promises')
 
-  const { core = 'mihomo' } = await getAppConfig()
+  const { core = 'mihomo', diffWorkDir = false } = await getAppConfig()
   const corePath = mihomoCorePath(core)
-  const { diffWorkDir = false } = await getAppConfig()
   const { current } = await getProfileConfig()
   let fullPath: string
   if (isAbsolutePath(filePath)) {
@@ -804,9 +790,8 @@ export async function convertMrsRuleset(filePath: string, behavior: string): Pro
   const tempFilePath = join(tmpdir(), tempFileName)
 
   try {
-    // 使用 mihomo convert-ruleset 命令转换 MRS 文件为 text 格式
-    // 命令格式: mihomo convert-ruleset <behavior> <format> <source>
-    await execAsync(`"${corePath}" convert-ruleset ${behavior} mrs "${fullPath}" "${tempFilePath}"`)
+    // Convert the binary MRS ruleset to plain text.
+    await execAsync(corePath, ['convert-ruleset', behavior, 'mrs', fullPath, tempFilePath])
     const content = await readFile(tempFilePath, 'utf-8')
     await unlink(tempFilePath)
 

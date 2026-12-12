@@ -4,10 +4,10 @@ import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import { useGroups } from '@renderer/hooks/use-groups'
-import { setConnectionEnabled } from '@renderer/utils/connection'
+import { isConnectionSwitchBlocked, setConnectionEnabled } from '@renderer/utils/connection'
 import { useMixedPort } from '@renderer/hooks/use-mixed-port'
 import { useTranslation } from 'react-i18next'
-import { memo, useEffect, useMemo, useState } from 'react'
+import { memo, useEffect, useMemo, useReducer, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import dayjs from 'dayjs'
 import Power from '@renderer/assets/on_icon.svg'
@@ -47,24 +47,21 @@ const EXPIRY_WARNING_DAYS = 3
 let connectionStartTime: number | null = null
 
 const ConnectedTimer = memo(({ active }: { active: boolean }) => {
-  const [elapsed, setElapsed] = useState(0)
+  const [elapsed, setElapsed] = useState(() =>
+    active && connectionStartTime !== null ? Math.floor((Date.now() - connectionStartTime) / 1000) : 0
+  )
 
   useEffect(() => {
     if (!active) {
       connectionStartTime = null
-      setElapsed(0)
       return undefined
     }
 
-    if (connectionStartTime === null) {
-      connectionStartTime = Date.now()
-    }
-
-    const updateElapsed = (): void => {
-      setElapsed(Math.floor((Date.now() - connectionStartTime!) / 1000))
-    }
-    updateElapsed()
-    const interval = setInterval(updateElapsed, 1000)
+    const start = connectionStartTime ?? Date.now()
+    connectionStartTime = start
+    const interval = setInterval(() => {
+      setElapsed(Math.floor((Date.now() - start) / 1000))
+    }, 1000)
     return () => clearInterval(interval)
   }, [active])
 
@@ -103,18 +100,12 @@ TrafficTotals.displayName = 'TrafficTotals'
 const Home: React.FC = () => {
   const { t } = useTranslation()
   const { appConfig, patchAppConfig } = useAppConfig()
-  const {
-    mainSwitchMode = 'tun',
-    sysProxy,
-    proxyMode = false
-  } = appConfig || {}
-  const { enable: writeSysProxy = true, mode } = sysProxy || {}
+  const { proxyMode = false } = appConfig || {}
   const { controledMihomoConfig, patchControledMihomoConfig } = useControledMihomoConfig()
   const { tun } = controledMihomoConfig || {}
 
   const { profileConfig, addProfileItem } = useProfileConfig()
   const mixedPort = useMixedPort(profileConfig?.current)
-  const sysProxyDisabled = mixedPort === 0
   const { groups } = useGroups()
   const navigate = useNavigate()
   const hasProfiles = (profileConfig?.items?.length ?? 0) > 0
@@ -146,11 +137,7 @@ const Home: React.FC = () => {
 
   const isDisabled =
     loading ||
-    (!coreProblem &&
-      mainSwitchMode === 'sysproxy' &&
-      writeSysProxy &&
-      mode == 'manual' &&
-      sysProxyDisabled)
+    (!coreProblem && !isSelected && isConnectionSwitchBlocked(appConfig, mixedPort))
 
   const status = loading
     ? loadingDirection === 'connecting'
@@ -197,21 +184,17 @@ const Home: React.FC = () => {
     expireTimestamp > 0 ? dayjs.unix(expireTimestamp).format('L') : t('pages.home.never')
 
   // Re-evaluate the countdown while the window stays open so the notice appears on time
-  const [expiryTick, setExpiryTick] = useState(0)
+  const [, refreshExpiry] = useReducer((tick: number) => tick + 1, 0)
   useEffect(() => {
     if (expireTimestamp <= 0) return undefined
-    const interval = setInterval(() => setExpiryTick((n) => n + 1), 60_000)
+    const interval = setInterval(refreshExpiry, 60_000)
     return () => clearInterval(interval)
   }, [expireTimestamp])
 
-  const { daysRemaining, isExpired } = useMemo(() => {
-    if (expireTimestamp <= 0) return { daysRemaining: 0, isExpired: false }
-    const expiresAt = dayjs.unix(expireTimestamp)
-    return {
-      daysRemaining: Math.max(0, expiresAt.diff(dayjs(), 'day')),
-      isExpired: expiresAt.isBefore(dayjs())
-    }
-  }, [expireTimestamp, expiryTick])
+  const expiresAt = expireTimestamp > 0 ? dayjs.unix(expireTimestamp) : null
+  const now = dayjs()
+  const daysRemaining = expiresAt ? Math.max(0, expiresAt.diff(now, 'day')) : 0
+  const isExpired = expiresAt?.isBefore(now) ?? false
 
   const showExpiryNotice = expireTimestamp > 0 && daysRemaining <= EXPIRY_WARNING_DAYS
   const renewAction =
@@ -267,7 +250,7 @@ const Home: React.FC = () => {
     <BasePage>
       {!hasProfiles ? (
         <div className="h-full w-full flex items-center justify-center">
-          <div className="flex flex-col items-center gap-4 max-w-75 rounded-2xl border border-stroke bg-card/50 backdrop-blur-xl p-8">
+          <div className="flex flex-col items-center gap-4 max-w-75 rounded-2xl border border-stroke bg-map-panel p-8">
             <WifiOff className="size-16 text-muted-foreground" />
             <h2 className="text-xl font-bold text-foreground">{t('pages.profiles.emptyTitle')}</h2>
             <p className="text-sm font-medium text-muted-foreground text-center">
@@ -276,7 +259,7 @@ const Home: React.FC = () => {
             <button
               onClick={handleAddProfile}
               data-guide="home-add-profile-btn"
-              className="flex items-center gap-2 rounded-xl border border-stroke bg-gradient-start-power-on/50 backdrop-blur-xl px-6 py-3 text-foreground hover:bg-gradient-start-power-on/40 transition-colors"
+              className="flex items-center gap-2 rounded-xl border border-stroke bg-gradient-start-power-on/50 px-6 py-3 text-foreground hover:bg-gradient-start-power-on/40 transition-colors"
             >
               <PlusCircle className="size-5" />
               <span className="text-sm font-medium">{t('pages.profiles.addProfile')}</span>
@@ -297,7 +280,7 @@ const Home: React.FC = () => {
         <div className="flex flex-col h-full px-2 pb-2 gap-3">
           {/* Profile card */}
           {currentProfile && (
-            <div className="rounded-2xl border border-stroke bg-card/50 backdrop-blur-xl p-4">
+            <div className="rounded-2xl border border-stroke bg-map-panel p-4">
               <div
                 data-guide="home-profile-header"
                 className="flex items-center justify-center gap-3"
@@ -337,7 +320,7 @@ const Home: React.FC = () => {
           {subscription && showExpiryNotice ? (
             <div
               role="status"
-              className="rounded-2xl border border-stroke bg-card/50 backdrop-blur-xl p-4"
+              className="rounded-2xl border border-stroke bg-map-panel p-4"
             >
               <div className="flex flex-col items-center text-center">
                 <div className="flex items-center justify-center gap-2.5">
@@ -367,7 +350,7 @@ const Home: React.FC = () => {
             </div>
           ) : (
             subscription && (
-              <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center rounded-2xl border border-stroke bg-card/50 backdrop-blur-xl p-1">
+              <div className="grid grid-cols-[1fr_auto_1fr_auto_1fr] items-center rounded-2xl border border-stroke bg-map-panel p-1">
                 <div className="flex flex-col items-center py-2 px-1">
                   <span className="text-sm text-foreground">
                     {t('pages.home.trafficRemaining')}
@@ -409,18 +392,17 @@ const Home: React.FC = () => {
               className="relative group transition-transform active:scale-95 cursor-pointer"
             >
               <div
-                className={`w-32 h-32 rounded-full flex items-center justify-center transition-all duration-300 bg-radial-[at_30%_45%] backdrop-blur-xl border-2 ${
+                className={`w-32 h-32 rounded-full flex items-center justify-center transition-all duration-300 bg-radial-[at_30%_45%] bg-map-surface border-2 ${
                   isSelected
                     ? 'from-gradient-start-power-on/60 to-gradient-end-power-on/60 border-stroke-power-on'
                     : 'from-gradient-start-power-off/50 to-gradient-end-power-off/50 border-stroke-power-off'
-                } ${loading ? 'animate-none' : ''}`}
+                }`}
               >
                 <div className="relative size-16">
-                  <Spinner
-                    className={`absolute inset-0 m-auto size-16 text-[#FAFAFA] transition-all duration-300 ease-out ${
-                      loading ? 'opacity-100 scale-100' : 'opacity-0 scale-90'
-                    }`}
-                  />
+                  {/* Even a transparent spinning SVG keeps Chromium compositing the window. */}
+                  {loading && (
+                    <Spinner className="absolute inset-0 m-auto size-16 text-[#FAFAFA]" />
+                  )}
                   <img
                     src={Pause}
                     alt=""
@@ -454,16 +436,16 @@ const Home: React.FC = () => {
                   showConnectedTimer ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'
                 }`}
               >
-                <ConnectedTimer active={isSelected} />
+                <ConnectedTimer key={isSelected ? 'connected' : 'idle'} active={isSelected} />
               </div>
             </div>
             <div
               aria-hidden={!showConnectedTimer}
-              className={`mt-2 flex items-center gap-4 tabular-nums transition-all duration-300 ease-out ${
+              className={`mt-2 flex h-5 items-center gap-4 tabular-nums transition-all duration-300 ease-out ${
                 showConnectedTimer ? 'opacity-100 translate-y-0' : 'opacity-0 -translate-y-1'
               }`}
             >
-              <TrafficTotals />
+              {showConnectedTimer && <TrafficTotals />}
             </div>
           </div>
 
@@ -475,7 +457,7 @@ const Home: React.FC = () => {
                 className="w-full cursor-pointer"
                 onClick={() => navigate('/proxies', { state: { fromHome: true } })}
               >
-                <div className="flex items-center justify-between h-9 rounded-2xl border border-stroke pl-3 pr-1 py-3 backdrop-blur-xl bg-card/50 transition-colors hover:bg-card/70">
+                <div className="flex items-center justify-between h-9 rounded-2xl border border-stroke pl-3 pr-1 py-3 bg-map-panel transition-colors hover:bg-card">
                   <div className="text-sm truncate max-w-52">
                     {firstGroup.now || firstGroup.name}
                   </div>

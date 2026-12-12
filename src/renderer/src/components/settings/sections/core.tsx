@@ -2,7 +2,6 @@ import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
-import PubSub from 'pubsub-js'
 import { CloudDownload, Download } from 'lucide-react'
 import { Button } from '@renderer/components/ui/button'
 import { Spinner } from '@renderer/components/ui/spinner'
@@ -107,7 +106,6 @@ const CoreSection: React.FC = () => {
     try {
       await patchAppConfig(patch)
       await restartCore()
-      PubSub.publish('mihomo-core-changed')
       await mutateVersion()
     } catch (e) {
       toast.error(`${e}`)
@@ -146,7 +144,6 @@ const CoreSection: React.FC = () => {
     try {
       await mihomoUpgrade()
       setTimeout(() => {
-        PubSub.publish('mihomo-core-changed')
         mutateVersion()
       }, 2000)
     } catch (e) {

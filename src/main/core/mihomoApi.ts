@@ -1,11 +1,13 @@
 import axios, { AxiosInstance } from 'axios'
-import { getAppConfig, getControledMihomoConfig } from '../config'
-import { mainWindow } from '..'
+import { getAppConfig } from '../config/app'
+import { getControledMihomoConfig } from '../config/mihomoStore'
+import { getProfileConfig } from '../config/profileStore'
+import { customTrayWindow, mainWindow, tray } from '../windowState'
 import WebSocket from 'ws'
-import { customTrayWindow, tray } from '../resolve/tray'
 import { calcTraffic } from '../utils/calc'
-import { getRuntimeConfig } from './factory'
-import { mihomoIpcPath } from '../utils/dirs'
+import { generateProfile } from './factory'
+import { getRuntimeConfig } from './runtimeConfig'
+import { mihomoIpcPath, mihomoWorkConfigPath } from '../utils/dirs'
 import { createServiceWebSocket, createSignedServiceAxios } from '../service/api'
 import { safeSend } from '../utils/safeSend'
 import { debounce } from '../utils/debounce'
@@ -56,7 +58,7 @@ const disposeWs = (ws: WebSocket): void => {
 }
 
 export const getAxios = async (force: boolean = false): Promise<AxiosInstance> => {
-  const currentSocketPath = mihomoIpcPath()
+  const currentSocketPath = viaService ? undefined : mihomoIpcPath()
 
   if (
     axiosIns &&
@@ -358,8 +360,6 @@ export const isConfigRejection = (e: unknown): boolean =>
   (e instanceof CoreError && e.reason === 'config-invalid') || isControllerError(e)
 
 export const mihomoHotReloadConfig = async (): Promise<void> => {
-  const { generateProfile } = await import('./factory')
-  const { getProfileConfig } = await import('../config')
   const { logLevel } = await generateProfile().catch((e) => {
     const error = new CoreError('config-invalid', e)
     reportCoreError(error)
@@ -367,7 +367,6 @@ export const mihomoHotReloadConfig = async (): Promise<void> => {
   })
   const { current } = await getProfileConfig()
   const { diffWorkDir = false } = await getAppConfig()
-  const { mihomoWorkConfigPath } = await import('../utils/dirs')
   const configPath = diffWorkDir ? mihomoWorkConfigPath(current) : mihomoWorkConfigPath('work')
   const instance = await getAxios()
   try {
@@ -388,7 +387,6 @@ export const mihomoHotReloadConfig = async (): Promise<void> => {
 
 // Only the log level changed, so a hot reload, which also resets the fake-ip pool, is not needed
 export const mihomoApplyLogLevel = async (): Promise<void> => {
-  const { generateProfile } = await import('./factory')
   const { logLevel } = await generateProfile()
   try {
     await applyLogLevel(logLevel)
@@ -398,27 +396,27 @@ export const mihomoApplyLogLevel = async (): Promise<void> => {
 }
 
 export const startMihomoTraffic = async (): Promise<void> => {
-  await mihomoTraffic()
+  stopMihomoTraffic()
+  trafficRetry = 10
+  mihomoTraffic()
 }
 
 export const stopMihomoTraffic = (): void => {
   if (mihomoTrafficWs) {
-    mihomoTrafficWs.removeAllListeners()
-    if (mihomoTrafficWs.readyState === WebSocket.OPEN) {
-      mihomoTrafficWs.close()
-    }
+    disposeWs(mihomoTrafficWs)
     mihomoTrafficWs = null
   }
 }
 
-const mihomoTraffic = async (): Promise<void> => {
-  mihomoTrafficWs = controllerWs('/traffic')
+const mihomoTraffic = (): void => {
+  const ws = controllerWs('/traffic')
+  mihomoTrafficWs = ws
 
-  mihomoTrafficWs.onmessage = async (e): Promise<void> => {
-    const data = e.data as string
-    const json = JSON.parse(data) as ControllerTraffic
-    trafficRetry = 10
+  ws.onmessage = (e): void => {
+    if (mihomoTrafficWs !== ws) return
     try {
+      const json = JSON.parse(e.data as string) as ControllerTraffic
+      trafficRetry = 10
       safeSend(mainWindow, 'mihomoTraffic', json)
       if (process.platform !== 'linux') {
         tray?.setToolTip(
@@ -437,18 +435,17 @@ const mihomoTraffic = async (): Promise<void> => {
     }
   }
 
-  mihomoTrafficWs.onclose = (): void => {
+  ws.onclose = (): void => {
+    if (mihomoTrafficWs !== ws) return
+    mihomoTrafficWs = null
     if (trafficRetry) {
       trafficRetry--
       mihomoTraffic()
     }
   }
 
-  mihomoTrafficWs.onerror = (): void => {
-    if (mihomoTrafficWs) {
-      mihomoTrafficWs.close()
-      mihomoTrafficWs = null
-    }
+  ws.onerror = (): void => {
+    // A failed socket always closes afterwards. Only the current stream may retry.
   }
 }
 
@@ -471,6 +468,8 @@ const flushLogs = (): void => {
 }
 
 export const startMihomoLogs = (level: LogLevel): void => {
+  stopMihomoLogs()
+  logsRetry = 10
   mihomoLogsLevel = level
   mihomoLogs()
 }
@@ -488,15 +487,16 @@ export const applyLogLevel = async (level: LogLevel): Promise<void> => {
   // The core may still run a level patched earlier, so the config file can't tell whether it is current
   await patchMihomoConfig({ 'log-level': level })
   if (mihomoLogsWs && level !== mihomoLogsLevel) {
-    stopMihomoLogs()
     startMihomoLogs(level)
   }
 }
 
 const mihomoLogs = (): void => {
-  mihomoLogsWs = controllerWs(`/logs?level=${mihomoLogsLevel}`)
+  const ws = controllerWs(`/logs?level=${mihomoLogsLevel}`)
 
-  mihomoLogsWs.onmessage = (e): void => {
+  mihomoLogsWs = ws
+  ws.onmessage = (e): void => {
+    if (mihomoLogsWs !== ws) return
     const data = e.data as string
     logsRetry = 10
     try {
@@ -512,18 +512,17 @@ const mihomoLogs = (): void => {
     }
   }
 
-  mihomoLogsWs.onclose = (): void => {
+  ws.onclose = (): void => {
+    if (mihomoLogsWs !== ws) return
+    mihomoLogsWs = null
     if (logsRetry) {
       logsRetry--
       mihomoLogs()
     }
   }
 
-  mihomoLogsWs.onerror = (): void => {
-    if (mihomoLogsWs) {
-      mihomoLogsWs.close()
-      mihomoLogsWs = null
-    }
+  ws.onerror = (): void => {
+    // As with traffic, let the close event handle retries.
   }
 }
 

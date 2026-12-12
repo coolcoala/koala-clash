@@ -1,7 +1,7 @@
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@renderer/components/ui/dialog'
 import { Button } from '@renderer/components/ui/button'
 import { Switch } from '@renderer/components/ui/switch'
-import React, { useEffect, useState, useCallback } from 'react'
+import React, { useEffect, useState } from 'react'
 import { BaseEditor } from '../base/base-editor-lazy'
 import {
   getProfileConfig,
@@ -11,6 +11,7 @@ import {
 } from '@renderer/utils/ipc'
 import useSWR from 'swr'
 import { t } from 'i18next'
+import { toast } from 'sonner'
 
 interface Props {
   onClose: () => void
@@ -25,15 +26,22 @@ const ConfigViewer: React.FC<Props> = ({ onClose }) => {
 
   const { data: config } = useSWR('getProfileConfig', getProfileConfig)
 
-  const fetchConfigs = useCallback(async () => {
-    setRuntimeConfig(await getRuntimeConfigStr())
-    setRawProfile(await getRawProfileStr())
-    setProfileConfig(await getCurrentProfileStr())
-  }, [config])
-
   useEffect(() => {
-    fetchConfigs()
-  }, [fetchConfigs])
+    let current = true
+    Promise.all([getRuntimeConfigStr(), getRawProfileStr(), getCurrentProfileStr()])
+      .then(([runtime, raw, profile]) => {
+        if (!current) return
+        setRuntimeConfig(runtime)
+        setRawProfile(raw)
+        setProfileConfig(profile)
+      })
+      .catch((error) => {
+        if (current) toast.error(String(error))
+      })
+    return () => {
+      current = false
+    }
+  }, [config])
 
   return (
     <Dialog

@@ -1,48 +1,74 @@
-import { readFile, writeFile, rename, copyFile, unlink } from 'fs/promises'
-import { appConfigPath } from '../utils/dirs'
+import { readFileSync } from 'fs'
+import { readFile, writeFile, rename, unlink } from 'fs/promises'
+import { appConfigPath } from '../utils/appPaths'
 import { parseYaml, stringifyYaml } from '../utils/yaml'
 import { deepMerge } from '../utils/merge'
 import { defaultConfig } from '../utils/template'
-import { readFileSync, existsSync } from 'fs'
 import { encryptString, isEncrypted } from '../utils/encrypt'
 
-let appConfig: AppConfig
-let writePromise: Promise<void> = Promise.resolve()
+let appConfig: AppConfig | undefined
+let pending: Promise<void> = Promise.resolve()
 
 const ENCRYPTED_FIELDS = ['serviceAuthKey'] as const
 
-function isValidConfig(config: unknown): config is AppConfig {
-  if (!config || typeof config !== 'object') return false
-  const cfg = config as Partial<AppConfig>
-  return 'sysProxy' in cfg && typeof cfg.sysProxy === 'object' && cfg.sysProxy !== null
+// A failed operation rejects only its own caller. Later reads and writes can still run.
+function enqueue<T>(operation: () => Promise<T>): Promise<T> {
+  const result = pending.then(operation)
+  pending = result.then(
+    () => {},
+    () => {}
+  )
+  return result
+}
+
+function parseConfig(raw: string): AppConfig | undefined {
+  try {
+    const config = parseYaml<AppConfig>(raw)
+    if (
+      config?.sysProxy &&
+      typeof config.sysProxy === 'object' &&
+      !Array.isArray(config.sysProxy)
+    ) {
+      return dropPlainSecrets(config)
+    }
+  } catch {
+    // A malformed document is unusable just like an incomplete one.
+  }
+  return undefined
+}
+
+async function readConfig(): Promise<AppConfig> {
+  const file = appConfigPath()
+  for (const candidate of [file, `${file}.backup`]) {
+    try {
+      const config = parseConfig(await readFile(candidate, 'utf8'))
+      if (config) return config
+    } catch {
+      // Try the next copy.
+    }
+  }
+  return structuredClone(defaultConfig)
+}
+
+async function replaceFile(file: string, content: string): Promise<void> {
+  const tmp = `${file}.tmp`
+  try {
+    await writeFile(tmp, content, 'utf8')
+    await rename(tmp, file)
+  } catch (error) {
+    await unlink(tmp).catch(() => {})
+    throw error
+  }
 }
 
 async function safeWriteConfig(content: string): Promise<void> {
-  const configPath = appConfigPath()
-  const tmpPath = `${configPath}.tmp`
-  const backupPath = `${configPath}.backup`
-
-  try {
-    await writeFile(tmpPath, content, 'utf-8')
-    if (existsSync(configPath)) {
-      await copyFile(configPath, backupPath)
-      if (process.platform === 'win32') {
-        await unlink(configPath)
-      }
-    }
-    if (existsSync(tmpPath)) {
-      await rename(tmpPath, configPath)
-    }
-  } catch (e) {
-    if (existsSync(tmpPath)) {
-      try {
-        await unlink(tmpPath)
-      } catch {
-        // ignore
-      }
-    }
-    throw e
-  }
+  const file = appConfigPath()
+  const previous = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error
+  })
+  // A damaged primary must never replace the last usable backup.
+  if (previous && parseConfig(previous)) await replaceFile(`${file}.backup`, previous)
+  await replaceFile(file, content)
 }
 
 // Secrets stay encrypted in memory and are decrypted where they are used (decryptString), since
@@ -74,43 +100,32 @@ async function encryptConfig(config: AppConfig): Promise<AppConfig> {
 }
 
 export async function getAppConfig(force = false): Promise<AppConfig> {
-  if (force || !appConfig) {
-    try {
-      const data = await readFile(appConfigPath(), 'utf-8')
-      const parsed = parseYaml<AppConfig>(data)
-      if (!parsed || !isValidConfig(parsed)) {
-        const backup = await readFile(`${appConfigPath()}.backup`, 'utf-8')
-        appConfig = dropPlainSecrets(parseYaml<AppConfig>(backup))
-      } else {
-        appConfig = dropPlainSecrets(parsed)
-      }
-    } catch (e) {
-      appConfig = defaultConfig
-    }
-  }
-  if (typeof appConfig !== 'object') appConfig = defaultConfig
-  return appConfig
+  if (appConfig && !force) return appConfig
+  return enqueue(async () => {
+    if (force || !appConfig) appConfig = await readConfig()
+    return appConfig
+  })
 }
 
-export async function patchAppConfig(patch: Partial<AppConfig>): Promise<void> {
-  const previousPromise = writePromise
-  writePromise = (async () => {
-    await previousPromise
-    appConfig = deepMerge(appConfig, patch)
-    await safeWriteConfig(stringifyYaml(await encryptConfig(appConfig)))
-  })()
-  await writePromise
+export function patchAppConfig(patch: Partial<AppConfig>): Promise<void> {
+  return enqueue(async () => {
+    const current = appConfig ?? (await readConfig())
+    const next = deepMerge(structuredClone(current), patch)
+    const encrypted = await encryptConfig(next)
+    await safeWriteConfig(stringifyYaml(encrypted))
+    appConfig = encrypted
+  })
 }
 
 export function getAppConfigSync(): AppConfig {
-  try {
-    const raw = readFileSync(appConfigPath(), 'utf-8')
-    const data = parseYaml<AppConfig>(raw)
-    if (typeof data === 'object' && data !== null) {
-      return dropPlainSecrets(data)
+  const file = appConfigPath()
+  for (const candidate of [file, `${file}.backup`]) {
+    try {
+      const config = parseConfig(readFileSync(candidate, 'utf8'))
+      if (config) return config
+    } catch {
+      // Try the next copy.
     }
-    return defaultConfig
-  } catch (e) {
-    return defaultConfig
   }
+  return structuredClone(defaultConfig)
 }

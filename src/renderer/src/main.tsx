@@ -36,23 +36,39 @@ init().then(() => {
   })
 })
 
-ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
+const tree = (
   <React.StrictMode>
     <NextThemesProvider attribute="class" enableSystem defaultTheme="dark">
-        <BaseErrorBoundary>
-          <HashRouter>
-            <AppConfigProvider>
-              <ControledMihomoConfigProvider>
-                <ProfileConfigProvider>
-                  <GroupsProvider>
-                    <App />
-                    <Toaster richColors position="bottom-right" />
-                  </GroupsProvider>
-                </ProfileConfigProvider>
-              </ControledMihomoConfigProvider>
-            </AppConfigProvider>
-          </HashRouter>
-        </BaseErrorBoundary>
-      </NextThemesProvider>
+      <BaseErrorBoundary>
+        <HashRouter>
+          <AppConfigProvider>
+            <ControledMihomoConfigProvider>
+              <ProfileConfigProvider>
+                <GroupsProvider>
+                  <App />
+                  <Toaster richColors position="bottom-right" />
+                </GroupsProvider>
+              </ProfileConfigProvider>
+            </ControledMihomoConfigProvider>
+          </AppConfigProvider>
+        </HashRouter>
+      </BaseErrorBoundary>
+    </NextThemesProvider>
   </React.StrictMode>
 )
+
+const root = ReactDOM.createRoot(document.getElementById('root') as HTMLElement)
+if (import.meta.env.MODE === 'profiling') {
+  root.render(
+    <React.Profiler
+      id="Koala"
+      onRender={(_id, phase, duration, _base, start) => {
+        performance.measure(`Koala React ${phase}`, { start, duration })
+      }}
+    >
+      {tree}
+    </React.Profiler>
+  )
+} else {
+  root.render(tree)
+}

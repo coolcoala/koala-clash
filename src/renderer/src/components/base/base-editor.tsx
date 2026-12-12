@@ -1,7 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import * as monaco from 'monaco-editor'
+import EditorWorker from 'monaco-editor/editor/editor.worker?worker'
+import CssWorker from 'monaco-editor/language/css/css.worker?worker'
+import JsonWorker from 'monaco-editor/language/json/json.worker?worker'
+import TypeScriptWorker from 'monaco-editor/language/typescript/ts.worker?worker'
+import YamlWorker from 'monaco-yaml/yaml.worker?worker'
 import { configureMonacoYaml, type MonacoYaml, type MonacoYamlOptions } from 'monaco-yaml'
-import metaSchemaCn from '@renderer/assets/schemas/meta-json-scheme-cn.json'
 import metaSchemaEn from '@renderer/assets/schemas/meta-json-scheme-en.json'
 import metaSchemaRu from '@renderer/assets/schemas/meta-json-scheme-ru.json'
 import pac from 'types-pac/pac.d.ts?raw'
@@ -9,6 +13,28 @@ import { useTheme } from 'next-themes'
 import { nanoid } from 'nanoid'
 import React from 'react'
 import i18n, { t } from 'i18next'
+
+// Use local worker files in both dev and packaged Electron windows.
+globalThis.MonacoEnvironment = {
+  getWorker(_module, label) {
+    switch (label) {
+      case 'yaml':
+        return new YamlWorker()
+      case 'typescript':
+      case 'javascript':
+        return new TypeScriptWorker()
+      case 'css':
+      case 'less':
+      case 'scss':
+        return new CssWorker()
+      case 'json':
+        return new JsonWorker()
+      default:
+        return new EditorWorker()
+    }
+  }
+}
+
 type Language = 'yaml' | 'javascript' | 'css' | 'json' | 'text'
 
 interface Props {
@@ -20,20 +46,15 @@ interface Props {
   onChange?: (value: string) => void
 }
 
-type SchemaLocale = 'cn' | 'en' | 'ru'
+type SchemaLocale = 'en' | 'ru'
 
 const SCHEMA_BY_LOCALE: Record<SchemaLocale, unknown> = {
-  cn: metaSchemaCn,
   en: metaSchemaEn,
   ru: metaSchemaRu
 }
 
-const resolveSchemaLocale = (lng: string | undefined): SchemaLocale => {
-  if (!lng) return 'en'
-  if (lng.startsWith('zh')) return 'cn'
-  if (lng.startsWith('ru')) return 'ru'
-  return 'en'
-}
+const resolveSchemaLocale = (lng: string | undefined): SchemaLocale =>
+  lng === 'ru-RU' ? 'ru' : 'en'
 
 let pacExtraLibConfigured = false
 let configuredLocale: SchemaLocale | null = null
@@ -113,7 +134,7 @@ const monacoInitialization = (): void => {
   }
 
   if (!pacExtraLibConfigured) {
-    monaco.languages.typescript.javascriptDefaults.addExtraLib(pac, 'pac.d.ts')
+    monaco.typescript.javascriptDefaults.addExtraLib(pac, 'pac.d.ts')
     pacExtraLibConfigured = true
   }
   configuredLocale = locale
@@ -198,7 +219,7 @@ export const BaseEditor: React.FC<Props> = (props) => {
         showIcons: true // Disable suggestion icons to reduce rendering.
       },
       hover: {
-        enabled: true, // Disable hover tooltips.
+        enabled: 'on' as const,
         delay: 300
       }
     }),

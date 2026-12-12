@@ -3,7 +3,7 @@ import AdmZip from 'adm-zip'
 import { gunzipSync } from 'zlib'
 import { mkdir, rename, writeFile } from 'fs/promises'
 import path from 'path'
-import { getRuntimeConfig } from './factory'
+import { getRuntimeConfig } from './runtimeConfig'
 import { downloadedCoreDir } from '../utils/dirs'
 import { t } from '../utils/i18n'
 

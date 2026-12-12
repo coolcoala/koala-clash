@@ -9,37 +9,36 @@ const ANIMATION_DURATION = 200
 
 function Dialog({
   open,
+  defaultOpen,
   onOpenChange,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  const [internalOpen, setInternalOpen] = React.useState(open)
+  const [phase, setPhase] = React.useState<'open' | 'closing' | 'closed'>(
+    defaultOpen ? 'open' : 'closed'
+  )
+
+  // Most callers unmount the dialog when notified. Let Radix finish its exit first.
+  const finishClose = React.useEffectEvent(() => {
+    setPhase('closed')
+    onOpenChange?.(false)
+  })
 
   React.useEffect(() => {
-    if (open) {
-      setInternalOpen(true)
-    }
-  }, [open])
+    if (phase !== 'closing') return
+    const timer = setTimeout(() => finishClose(), ANIMATION_DURATION)
+    return () => clearTimeout(timer)
+  }, [phase])
 
-  const handleOpenChange = React.useCallback(
-    (value: boolean) => {
-      if (!value) {
-        setInternalOpen(false)
-        setTimeout(() => {
-          onOpenChange?.(false)
-        }, ANIMATION_DURATION)
-      } else {
-        setInternalOpen(true)
-        onOpenChange?.(true)
-      }
-    },
-    [onOpenChange]
-  )
+  const handleOpenChange = (value: boolean): void => {
+    setPhase(value ? 'open' : 'closing')
+    if (value) onOpenChange?.(true)
+  }
 
   return (
     <DialogPrimitive.Root
       data-slot="dialog"
       {...props}
-      open={internalOpen}
+      open={phase !== 'closing' && (open ?? phase === 'open')}
       onOpenChange={handleOpenChange}
     />
   )

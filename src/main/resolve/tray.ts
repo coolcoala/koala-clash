@@ -13,28 +13,33 @@ import pngIconOff from '../../../resources/icon_off.png?asset'
 import macIconOn from '../../../resources/icon_on_mac.png?asset'
 import macIconOff from '../../../resources/icon_off_mac.png?asset'
 import {
+  mihomoHotReloadConfig,
   mihomoChangeProxy,
   mihomoCloseAllConnections,
   mihomoGroups,
   mihomoGroupDelay,
   patchMihomoConfig
 } from '../core/mihomoApi'
-import { mainWindow, setNotQuitDialog, showMainWindow, triggerMainWindow } from '..'
+import { showMainWindow, triggerMainWindow } from '../mainWindow'
+import {
+  customTrayWindow,
+  mainWindow,
+  setCustomTrayWindow,
+  setNotQuitDialog,
+  setTray,
+  tray
+} from '../windowState'
 import { app, BrowserWindow, ipcMain, Menu, nativeImage, nativeTheme, screen, Tray } from 'electron'
 import { release } from 'os'
 import { triggerSysProxy } from '../sys/sysproxy'
 import { quitWithoutCore } from '../core/manager'
 import { getCoreState } from '../core/status'
-import { mihomoHotReloadConfig } from '../core/mihomoApi'
 import { getMixedPort } from '../core/factory'
 import { is } from '@electron-toolkit/utils'
 import { join } from 'path'
 import { applyTheme } from './theme'
 import { t } from '../utils/i18n'
 import { TrayButton, trayClickAction } from '../../shared/tray-click'
-
-export let tray: Tray | null = null
-export let customTrayWindow: BrowserWindow | null = null
 
 function formatDelayText(delay: number): string {
   if (delay === 0) {
@@ -124,7 +129,7 @@ async function showCustomTray(): Promise<void> {
   let created = false
   if (!customTrayWindow || customTrayWindow.isDestroyed()) {
     created = true
-    customTrayWindow = new BrowserWindow({
+    const win = new BrowserWindow({
       width: 380,
       height: 520,
       show: false,
@@ -148,21 +153,23 @@ async function showCustomTray(): Promise<void> {
       }
     })
 
-    customTrayWindow.on('blur', () => {
+    setCustomTrayWindow(win)
+    win.on('blur', () => {
+      if (win !== customTrayWindow) return
       customTrayBlurredAt = Date.now()
       hideCustomTray()
     })
-    customTrayWindow.on('close', () => {
-      customTrayWindow = null
+    win.on('closed', () => {
+      if (win === customTrayWindow) setCustomTrayWindow(null)
     })
-    customTrayWindow.on('ready-to-show', () => {
-      applyTheme(customTheme)
+    win.on('ready-to-show', () => {
+      if (win === customTrayWindow) applyTheme(customTheme)
     })
     // Same as the main window: a window shown again may come back with nothing drawn in it
-    customTrayWindow.on('show', () => {
-      if (!customTrayWindow || customTrayWindow.isDestroyed()) return
+    win.on('show', () => {
+      if (win.isDestroyed()) return
       try {
-        customTrayWindow.webContents.invalidate()
+        win.webContents.invalidate()
       } catch {
         // ignore
       }
@@ -171,14 +178,14 @@ async function showCustomTray(): Promise<void> {
     // Tells the page to leave the corners and the border to the system
     const search = systemRoundedCorners ? '?systemCorners' : ''
     if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-      await customTrayWindow.loadURL(
-        `${process.env['ELECTRON_RENDERER_URL']}/traymenu.html${search}`
-      )
+      await win.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/traymenu.html${search}`)
     } else {
-      await customTrayWindow.loadFile(join(__dirname, '../renderer/traymenu.html'), { search })
+      await win.loadFile(join(__dirname, '../renderer/traymenu.html'), { search })
     }
+    if (win !== customTrayWindow || win.isDestroyed()) return
   }
 
+  if (!customTrayWindow || customTrayWindow.isDestroyed()) return
   positionCustomTrayWindow(customTrayWindow)
   if (systemRoundedCorners) {
     // The theme may have changed since the window was made
@@ -336,8 +343,7 @@ export const buildContextMenu = async (): Promise<Menu> => {
       })
       groupsMenu.unshift({ type: 'separator' })
     } catch (e) {
-      // ignore
-      // 避免出错时无法创建托盘菜单
+      // The rest of the tray menu remains available if loading groups fails.
     }
   }
   const { current, items = [] } = await getProfileConfig()
@@ -460,17 +466,19 @@ export const buildContextMenu = async (): Promise<Menu> => {
 export async function createTray(): Promise<void> {
   const { useDockIcon = true } = await getAppConfig()
   if (process.platform === 'linux') {
-    tray = new Tray(pngIcon)
+    const icon = new Tray(pngIcon)
+    setTray(icon)
     const menu = await buildContextMenu()
-    tray.setContextMenu(menu)
+    if (icon !== tray) return
+    icon.setContextMenu(menu)
   }
   if (process.platform === 'darwin') {
     const icon = nativeImage.createFromPath(macIconOn).resize({ height: 16 })
     icon.setTemplateImage(true)
-    tray = new Tray(icon)
+    setTray(new Tray(icon))
   }
   if (process.platform === 'win32') {
-    tray = new Tray(icoIcon)
+    setTray(new Tray(icoIcon))
   }
   tray?.setToolTip('Koala Clash')
   tray?.setIgnoreDoubleClickEvents(true)
@@ -505,7 +513,7 @@ if (process.platform === 'linux') {
 
 async function updateTrayMenu(): Promise<void> {
   const menu = await buildContextMenu()
-  tray?.popUpContextMenu(menu) // 弹出菜单
+  tray?.popUpContextMenu(menu)
   if (process.platform === 'linux') {
     tray?.setContextMenu(menu)
   }
@@ -529,11 +537,11 @@ export async function closeTrayIcon(): Promise<void> {
   if (tray) {
     tray.destroy()
   }
-  tray = null
+  setTray(null)
   if (customTrayWindow) {
     customTrayWindow.destroy()
   }
-  customTrayWindow = null
+  setCustomTrayWindow(null)
 }
 
 export async function updateTrayIcon(): Promise<void> {

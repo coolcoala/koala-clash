@@ -6,13 +6,11 @@ directories:
 files:
   - 'out/**'
   - 'resources/**'
-# Chromium UI strings for the app's languages only: en/zh_CN on macOS, en-US/zh-CN elsewhere
+# Chromium stores English as en on macOS and en-US elsewhere.
 electronLanguages:
   - 'en'
   - 'en-US'
   - 'ru'
-  - 'zh_CN'
-  - 'zh-CN'
 extraResources:
   - from: './extra/'
     to: ''

@@ -1,5 +1,5 @@
-import { getAppConfig } from '../config'
-import { getMixedPort } from '../core/factory'
+import { getAppConfig } from '../config/app'
+import { getMixedPort } from '../config/ports'
 import { pacPort, startPacServer, stopPacServer } from '../resolve/server'
 import { promisify } from 'util'
 import { execFile } from 'child_process'

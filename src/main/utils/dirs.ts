@@ -1,24 +1,14 @@
 import { is } from '@electron-toolkit/utils'
-import { existsSync, mkdirSync } from 'fs'
+import { existsSync, lstatSync, mkdirSync } from 'fs'
 import { app } from 'electron'
 import path from 'path'
 import { getAppConfigSync } from '../config/app'
-import { checkCorePermissionSync } from '../core/manager'
 import { t } from './i18n'
+import { dataDir } from './appPaths'
+
+export { appConfigPath, dataDir, exeDir, exePath, isPortable } from './appPaths'
 
 export const homeDir = app.getPath('home')
-
-export function isPortable(): boolean {
-  return existsSync(path.join(exeDir(), 'PORTABLE'))
-}
-
-export function dataDir(): string {
-  if (isPortable()) {
-    return path.join(exeDir(), 'data')
-  } else {
-    return app.getPath('userData')
-  }
-}
 
 export function taskDir(): string {
   const dir = path.join(app.getPath('userData'), 'tasks')
@@ -26,14 +16,6 @@ export function taskDir(): string {
     mkdirSync(dir, { recursive: true })
   }
   return dir
-}
-
-export function exeDir(): string {
-  return path.dirname(exePath())
-}
-
-export function exePath(): string {
-  return app.getPath('exe')
 }
 
 export function resourcesDir(): string {
@@ -56,15 +38,24 @@ export function themesDir(): string {
   return path.join(dataDir(), 'themes')
 }
 
+// Match the set-user-ID and set-group-ID flags previously read from ls -l.
+export function hasCorePermission(mode: number): boolean {
+  return (mode & 0o6000) !== 0
+}
+
 export function mihomoIpcPath(): string {
   if (process.platform === 'win32') {
     return '\\\\.\\pipe\\Koala-Clash\\mihomo'
   }
   const { core = 'mihomo' } = getAppConfigSync()
-  if (!checkCorePermissionSync(core)) {
-    return '/tmp/koala-clash-mihomo-api-noperm.sock'
+  try {
+    if (hasCorePermission(lstatSync(mihomoCorePath(core)).mode)) {
+      return '/tmp/koala-clash-mihomo-api.sock'
+    }
+  } catch {
+    // The selected core may not be installed yet.
   }
-  return '/tmp/koala-clash-mihomo-api.sock'
+  return '/tmp/koala-clash-mihomo-api-noperm.sock'
 }
 
 // The names the service is known by, from brand/brand.go in coolcoala/sparkle-service. They must
@@ -113,10 +104,6 @@ export function installedCores(): AppConfig['core'][] {
 export function servicePath(): string {
   const isWin = process.platform === 'win32'
   return path.join(resourcesFilesDir(), `${SERVICE_BINARY}${isWin ? '.exe' : ''}`)
-}
-
-export function appConfigPath(): string {
-  return path.join(dataDir(), 'config.yaml')
 }
 
 export function controledMihomoConfigPath(): string {

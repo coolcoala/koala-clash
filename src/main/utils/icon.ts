@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { getRuntimeConfig } from '../core/factory'
+import { getRuntimeConfig } from '../core/runtimeConfig'
 import fs, { existsSync } from 'fs'
 import path from 'path'
 import { getIcon } from 'file-icon-info'

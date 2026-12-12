@@ -2,7 +2,7 @@ import { Button } from '@renderer/components/ui/button'
 import { Card, CardContent } from '@renderer/components/ui/card'
 import { cn } from '@renderer/lib/utils'
 import { mihomoUnfixedProxy } from '@renderer/utils/ipc'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Spinner } from '@renderer/components/ui/spinner'
 import DelayDot from '@renderer/components/base/delay-dot'
@@ -44,29 +44,8 @@ const ProxyItem: React.FC<Props> = React.memo((props) => {
   }, [proxy])
 
   const [loading, setLoading] = useState(false)
-  const [waitingForNewDelay, setWaitingForNewDelay] = useState(false)
-  const delaySnapshot = useRef(delay)
-
-  useEffect(() => {
-    if (isGroupDelaying) {
-      delaySnapshot.current = delay
-      setWaitingForNewDelay(true)
-    }
-  }, [isGroupDelaying])
-
-  useEffect(() => {
-    if (waitingForNewDelay && delay !== delaySnapshot.current) {
-      setWaitingForNewDelay(false)
-    }
-  }, [delay, waitingForNewDelay])
-
-  useEffect(() => {
-    if (!waitingForNewDelay || isGroupDelaying) return undefined
-    const timer = setTimeout(() => setWaitingForNewDelay(false), 2000)
-    return () => clearTimeout(timer)
-  }, [waitingForNewDelay, isGroupDelaying])
-
-  const showLoading = loading || isGroupDelaying || waitingForNewDelay
+  // Group results and pending names are now flushed together, even for an unchanged delay.
+  const showLoading = loading || isGroupDelaying
 
   function delayContent(d: number): React.ReactNode {
     if (d === -1) return <Gauge className="size-3.5" />

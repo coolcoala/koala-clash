@@ -68,7 +68,8 @@ async function initConfig(): Promise<void> {
   const configTasks: Promise<void>[] = []
 
   if (!existsSync(appConfigPath())) {
-    configTasks.push(writeFile(appConfigPath(), stringifyYaml(defaultConfig)))
+    // Recover a backup if the primary file disappeared during a previous update.
+    configTasks.push(patchAppConfig({}))
   }
   if (!existsSync(profileConfigPath())) {
     configTasks.push(writeFile(profileConfigPath(), stringifyYaml(defaultProfileConfig)))
@@ -131,7 +132,7 @@ async function migration(): Promise<void> {
     }
   }
 
-  // 清理已弃用的配置
+  // Remove deprecated settings.
   if (mihomoConfig['external-controller-pipe' as keyof MihomoConfig]) {
     mihomoConfigPatch['external-controller-pipe' as keyof MihomoConfig] = undefined as never
   }
@@ -154,11 +155,17 @@ async function migration(): Promise<void> {
   }
 
   const appConfigPatch: Partial<AppConfig> = {}
+  // Keep the user's profiles and rules when returning from an experimental engine.
+  if ((appConfig.core as string) === 'meow') appConfigPatch.core = 'mihomo'
 
   for (const key in defaultConfig) {
     if (!(key in appConfig) && defaultConfig[key as keyof AppConfig] !== undefined) {
       ;(appConfigPatch as Record<string, unknown>)[key] = defaultConfig[key as keyof AppConfig]
     }
+  }
+
+  if (process.platform === 'darwin' && appConfig.autoLightweight === undefined) {
+    appConfigPatch.autoLightweightMode = 'status'
   }
 
   // Before customPorts existed, a port that differs from the default was set by the user

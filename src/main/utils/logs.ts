@@ -4,7 +4,7 @@ import path from 'path'
 import { Writable } from 'stream'
 import { pipeline } from 'stream/promises'
 import { createGzip } from 'zlib'
-import { getAppConfig } from '../config'
+import { getAppConfig } from '../config/app'
 import { logDir, logPath } from './dirs'
 
 // Small enough to attach to a GitHub issue

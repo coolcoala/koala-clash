@@ -19,7 +19,9 @@ export default defineConfig([
   {
     files: ['**/*.cjs', '**/*.mjs', '**/tailwind.config.js', '**/postcss.config.js'],
     rules: {
-      '@typescript-eslint/no-require-imports': 'off'
+      '@typescript-eslint/no-require-imports': 'off',
+      // JavaScript files cannot declare TypeScript return types.
+      '@typescript-eslint/explicit-function-return-type': 'off'
     }
   },
 

@@ -1,11 +1,11 @@
 import { useTranslation } from 'react-i18next'
 import { useCallback, useMemo } from 'react'
 import { setMainLanguage } from '@renderer/utils/ipc'
+import { normalizeLanguage, type Language } from '../../../shared/language'
 
-export type Language = 'zh-CN' | 'en-US' | 'ru-RU'
+export type { Language } from '../../../shared/language'
 
 export const LANGUAGES = [
-  { value: 'zh-CN' as const, labelKey: 'languages.zhCN', nativeLabelKey: 'languages.native.zhCN' },
   { value: 'en-US' as const, labelKey: 'languages.enUS', nativeLabelKey: 'languages.native.enUS' },
   { value: 'ru-RU' as const, labelKey: 'languages.ruRU', nativeLabelKey: 'languages.native.ruRU' }
 ]
@@ -22,7 +22,7 @@ export const useLanguage = () => {
     [i18n]
   )
 
-  const currentLanguage = i18n.language as Language
+  const currentLanguage = normalizeLanguage(i18n.language)
   const languages = useMemo(
     () =>
       LANGUAGES.map((lang) => ({

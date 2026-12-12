@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
   Dialog,
@@ -59,22 +59,27 @@ const EditFileModal: React.FC<Props> = (props) => {
     closeWithAnimation()
   }
 
-  const getContent = async (): Promise<void> => {
+  const getContent = useCallback(async (signal?: AbortSignal): Promise<void> => {
     const [data, base, hasEdits] = await Promise.all([
       getProfileStr(id),
       getProfileBaseStr(id),
       isProfileEdited(id)
     ])
+    if (signal?.aborted) return
     setCurrData(data)
     setOriginalData(data)
     setBaseData(base)
     setEdited(hasEdits)
     setLoaded(true)
-  }
+  }, [id])
 
   useEffect(() => {
-    getContent()
-  }, [])
+    const controller = new AbortController()
+    getContent(controller.signal).catch((error) => {
+      if (!controller.signal.aborted) toast.error(String(error))
+    })
+    return () => controller.abort()
+  }, [getContent])
 
   return (
     <Dialog

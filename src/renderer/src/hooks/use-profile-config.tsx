@@ -1,4 +1,4 @@
-import React, { createContext, useContext, ReactNode, useEffect, useState, useCallback } from 'react'
+import React, { createContext, use, ReactNode, useEffect, useState, useCallback } from 'react'
 import { toast } from 'sonner'
 import useSWR from 'swr'
 import {
@@ -126,7 +126,7 @@ export const ProfileConfigProvider: React.FC<{ children: ReactNode }> = ({ child
   }, [mutateProfileConfig, setHwidLimitErrorFromMessage])
 
   return (
-    <ProfileConfigContext.Provider
+    <ProfileConfigContext
       value={{
         profileConfig,
         setProfileConfig,
@@ -140,12 +140,12 @@ export const ProfileConfigProvider: React.FC<{ children: ReactNode }> = ({ child
       }}
     >
       {children}
-    </ProfileConfigContext.Provider>
+    </ProfileConfigContext>
   )
 }
 
 export const useProfileConfig = (): ProfileConfigContextType => {
-  const context = useContext(ProfileConfigContext)
+  const context = use(ProfileConfigContext)
   if (context === undefined) {
     throw new Error('useProfileConfig must be used within a ProfileConfigProvider')
   }

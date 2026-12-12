@@ -1,7 +1,11 @@
-import React, { createContext, useContext, ReactNode } from 'react'
+import React, { createContext, use, ReactNode } from 'react'
 import { toast } from 'sonner'
 import useSWR from 'swr'
-import { getControledMihomoConfig, patchControledMihomoConfig as patch } from '@renderer/utils/ipc'
+import {
+  getControledMihomoConfig,
+  patchControledMihomoConfig as patch,
+  onIpc
+} from '@renderer/utils/ipc'
 
 interface ControledMihomoConfigContextType {
   controledMihomoConfig: Partial<MihomoConfig> | undefined
@@ -30,25 +34,22 @@ export const ControledMihomoConfigProvider: React.FC<{ children: ReactNode }> = 
   }
 
   React.useEffect(() => {
-    window.electron.ipcRenderer.on('controledMihomoConfigUpdated', () => {
+    return onIpc('controledMihomoConfigUpdated', () => {
       mutateControledMihomoConfig()
     })
-    return (): void => {
-      window.electron.ipcRenderer.removeAllListeners('controledMihomoConfigUpdated')
-    }
-  }, [])
+  }, [mutateControledMihomoConfig])
 
   return (
-    <ControledMihomoConfigContext.Provider
+    <ControledMihomoConfigContext
       value={{ controledMihomoConfig, mutateControledMihomoConfig, patchControledMihomoConfig }}
     >
       {children}
-    </ControledMihomoConfigContext.Provider>
+    </ControledMihomoConfigContext>
   )
 }
 
 export const useControledMihomoConfig = (): ControledMihomoConfigContextType => {
-  const context = useContext(ControledMihomoConfigContext)
+  const context = use(ControledMihomoConfigContext)
   if (context === undefined) {
     throw new Error('useControledMihomoConfig must be used within a ControledMihomoConfigProvider')
   }

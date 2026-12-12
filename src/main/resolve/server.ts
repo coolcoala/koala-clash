@@ -1,5 +1,5 @@
-import { getAppConfig } from '../config'
-import { getMixedPort } from '../core/factory'
+import { getAppConfig } from '../config/app'
+import { getMixedPort } from '../config/ports'
 import http from 'http'
 import net from 'net'
 

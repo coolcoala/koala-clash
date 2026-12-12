@@ -1,4 +1,4 @@
-import React, { createContext, useContext, ReactNode } from 'react'
+import React, { createContext, use, ReactNode } from 'react'
 import useSWR, { KeyedMutator } from 'swr'
 import { mihomoGroups, onIpc } from '@renderer/utils/ipc'
 import { subscribeCoreStarted } from '@renderer/store/core-lifecycle-store'
@@ -81,13 +81,13 @@ export const GroupsProvider: React.FC<{ children: ReactNode }> = ({ children }) 
       detachIpc()
       unsubscribe()
     }
-  }, [])
+  }, [mutate])
 
-  return <GroupsContext.Provider value={{ groups, mutate }}>{children}</GroupsContext.Provider>
+  return <GroupsContext value={{ groups, mutate }}>{children}</GroupsContext>
 }
 
 export const useGroups = (): GroupsContextType => {
-  const context = useContext(GroupsContext)
+  const context = use(GroupsContext)
   if (context === undefined) {
     throw new Error('useGroups must be used within an GroupsProvider')
   }

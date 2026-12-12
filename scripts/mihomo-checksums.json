@@ -1,0 +1,9 @@
+{
+  "mihomo-darwin-amd64-v1-v1.19.34.gz": "84af3a9ffd4699e02f14b89859c58b4fc380f6a2135037c6e88e6822347ae657",
+  "mihomo-darwin-arm64-v1.19.34.gz": "1a7a20eca63fbbaec90137717465bfde488d0db2a3a79b8fadebf9b2545b6e4c",
+  "mihomo-linux-amd64-v1-v1.19.34.gz": "0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c",
+  "mihomo-linux-arm64-v1.19.34.gz": "daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f",
+  "mihomo-windows-386-v1.19.34.zip": "af003e9d42dd19724cabb8c1acc7cd9315406b09abc6e92d6f274fbdccffff4d",
+  "mihomo-windows-amd64-v1-v1.19.34.zip": "703e325bfeee582f874b06d054eaae55ab7c194645d1835411685aafa85da5ea",
+  "mihomo-windows-arm64-v1.19.34.zip": "076cb04a21377675bcf009b8d1dd83006ce2464aa537e37bce1faf6d3504f554"
+}

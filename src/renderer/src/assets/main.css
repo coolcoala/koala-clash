@@ -6,6 +6,7 @@
 :root {
   --radius: 0.625rem;
   --background: oklch(1 0 0);
+  --map-surface: #d6e1f5;
   --foreground: oklch(0.145 0 0);
   --card: oklch(0.9851 0 0);
   --card-foreground: oklch(0.145 0 0);
@@ -63,6 +64,7 @@
 
 .dark {
   --background: oklch(0.145 0 0);
+  --map-surface: #0e1927;
   --foreground: oklch(0.985 0 0);
   --card: oklch(0.419 0.0614 255.88);
   --card-foreground: oklch(0.985 0 0);
@@ -120,6 +122,9 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
+  /* Match the card tint over the map without allocating a backdrop filter per panel. */
+  --color-map-surface: var(--map-surface);
+  --color-map-panel: color-mix(in srgb, var(--card) 50%, var(--map-surface));
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);

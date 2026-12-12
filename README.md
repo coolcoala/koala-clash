@@ -14,7 +14,17 @@
 - [x] Out-of-the-box Tun mode without service mode
 - [x] Multiple color themes
 - [x] Support for most Mihomo configuration options
-- [x] Built-in Mihomo cores (stable and alpha)
+- [x] Bundled Mihomo v1.19.34 with SHA-256 verification and optional alpha builds
+
+The stable release and its per-platform digests are pinned in `scripts/prepare.mjs` and
+`scripts/mihomo-checksums.json`. To test only the network engine, run
+`node scripts/prepare.mjs --core-only` followed by `bun run test`.
+
+On macOS, Lightweight mode can unload the hidden window after 30 seconds. When the
+Mihomo service owns the core, a small native menu can keep Open and Quit available
+without keeping Electron in memory. Local cores, PAC, scheduled profile updates,
+global shortcuts and network monitoring require the full tray. Pending edits can
+delay suspension. Change the mode under Settings → General.
 
 ## Screenshots
 ![Preview](./docs/preview.png)
@@ -23,9 +33,10 @@
 
 ### Requirements
 
-- **Node.js** >= 20.0.0
-- **pnpm** >= 9.0.0
+- **Node.js** 24 LTS
+- **Bun** 1.4.5 (pinned in package.json)
 - **Git**
+- **macOS** Xcode Command Line Tools for the Swift menu helper
 
 ### Tech Stack
 
@@ -40,14 +51,14 @@ Koala Clash is built with Electron + React + TypeScript.
 ```bash
 git clone https://github.com/coolcoala/koala-clash.git
 cd koala-clash
-pnpm install
-pnpm dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
 If Electron fails to install:
 
 ```bash
-cd node_modules/electron && node install.js && cd ../..
+bun run install-electron
 ```
 
 ### Project Structure
@@ -74,21 +85,47 @@ src/
 
 | Command | Description |
 |---------|-------------|
-| `pnpm dev` | Start dev server (renderer hot reloads, main requires restart) |
-| `pnpm lint` | Run ESLint |
-| `pnpm format` | Run Prettier |
-| `pnpm typecheck` | TypeScript type checking |
-| `pnpm build:win` | Build for Windows |
-| `pnpm build:mac` | Build for macOS |
-| `pnpm build:linux` | Build for Linux |
+| `bun run dev` | Start dev server (renderer hot reloads, main requires restart) |
+| `bun run lint` | Run ESLint |
+| `bun run format` | Run Prettier |
+| `bun run typecheck` | TypeScript type checking |
+| `bun run build:win` | Build for Windows |
+| `bun run build:mac` | Build for macOS |
+| `bun run build:linux` | Build for Linux |
 
 Architecture and format can be specified via flags:
 
 ```bash
-pnpm build:win nsis --x64
-pnpm build:mac pkg --arm64
-pnpm build:linux deb --x64
+bun run build:win nsis --x64
+bun run build:mac pkg --arm64
+bun run build:linux deb --x64
 ```
+
+### Quality checks
+
+To work on the renderer and tests without installing the proxy core, run
+`bun install --frozen-lockfile --ignore-scripts` and `bun run install-electron`.
+Use a regular installation for the full application. Run the test suite with `bun run test` so
+Bun invokes Vitest. Node.js remains the runtime for the Electron build tools.
+
+The type checks use TypeScript 7 through the `typescript-native` alias. ESLint and dependency-cruiser
+still load the TypeScript 6 JavaScript API. Keep that dependency until both support the new API.
+Vite bundles Monaco's workers as local files. The patch for monaco-worker-manager 2.0.1 adapts
+monaco-yaml to the worker API in Monaco 0.58. Recheck it when upgrading either package.
+
+| Command | Purpose |
+|---|---|
+| `bun run test` | Run the Vitest regression suite |
+| `bun run lint:check` | Check source, scripts and tests without rewriting files |
+| `bun run check:cycles` | Report circular imports with dependency-cruiser |
+| `bun run check:unused` | Check unused files and dependencies with Knip |
+| `bun run build:app && bun run test:electron` | Exercise the built preload and renderer in Electron using Playwright and a test main process |
+| `bun run profile:renderer` | Build with React Profiler and record a Perfetto trace in `out/test-results/renderer.pftrace` |
+
+The Electron test uses temporary user data and fixture IPC responses. It exercises log updates and
+connection controls without launching Mihomo or modifying system settings. On headless Linux,
+use `xvfb-run -a bun run test:electron` after the build. Rebuild with `bun run build:app` after profiling
+to restore the normal renderer.
 
 ### Build Artifacts
 

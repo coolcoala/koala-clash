@@ -1,19 +1,14 @@
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { registerIpcMainHandlers } from './utils/ipc'
-import windowStateKeeper from 'electron-window-state'
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, powerMonitor, shell } from 'electron'
-import { addProfileItem, getAppConfig, patchControledMihomoConfig } from './config'
-import { quitWithoutCore, startCore, stopCore } from './core/manager'
-import { setMihomoConnectionsWanted } from './core/mihomoApi'
-import { debounce } from './utils/debounce'
+import { app, dialog, ipcMain, powerMonitor } from 'electron'
+import { getAppConfig, getAppConfigSync } from './config/app'
+import { patchControledMihomoConfig } from './config/controledMihomo'
+import { startCore, stopCore, quitFromStatus } from './core/manager'
 import { reportCoreError } from './core/status'
 import { triggerSysProxy } from './sys/sysproxy'
-// the app icon; resources/icon.png is the tray's "connected" icon
-import icon from '../../build/icon.png?asset'
 import { createTray } from './resolve/tray'
-import { createApplicationMenu } from './resolve/menu'
 import { init } from './utils/init'
-import path, { join } from 'path'
+import path from 'path'
 import { initShortcut } from './resolve/shortcut'
 import { execSync, spawn } from 'child_process'
 import { createElevateTaskSync, elevateTaskRunsThisAppSync, syncTaskLauncherSync } from './sys/misc'
@@ -21,74 +16,24 @@ import { syncAutoRun } from './sys/autoRun'
 import { prepareService } from './service/setup'
 import { initProfileUpdater } from './core/profileUpdater'
 import { existsSync, writeFileSync } from 'fs'
-import { appendFile } from 'fs/promises'
-import { exePath, isPortable, logPath, taskDir } from './utils/dirs'
-import { getAppConfigSync } from './config/app'
+import { exePath, isPortable, taskDir } from './utils/dirs'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './utils/elevation'
 import { t } from './utils/i18n'
-import { decodeHeaderText } from './utils/headers'
-
-
-let quitTimeout: NodeJS.Timeout | null = null
-export let mainWindow: BrowserWindow | null = null
-export let needsFirstRunAdmin = false
-
-export function setNeedsFirstRunAdmin(value: boolean): void {
-  needsFirstRunAdmin = value
-}
-
-/**
- * Show error to the user via renderer toast notification.
- * Falls back to system dialog if the window is not available.
- */
-export function showError(title: string, message: string): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('showError', title, message)
-  } else {
-    dialog.showErrorBox(title, message)
-  }
-}
-// A reloaded window looks like the app loading again, so the log is the only trace of why
-function logWindowEvent(message: string): void {
-  appendFile(logPath(), `[Window]: ${new Date().toISOString()} ${message}\n`).catch(() => {})
-}
-
-let pendingDeepLink: string | null = null
-let isCreatingWindow = false
-let windowShown = false
-// Set while the main window has not been shown yet: call it right before showing the window
-let restoreMainWindowState: (() => void) | null = null
-let createWindowPromiseResolve: (() => void) | null = null
-let createWindowPromise: Promise<void> | null = null
-
-async function scheduleLightweightMode(): Promise<void> {
-  const {
-    autoLightweight = false,
-    autoLightweightDelay = 60,
-    autoLightweightMode = 'core'
-  } = await getAppConfig()
-
-  if (!autoLightweight) return
-
-  if (quitTimeout) {
-    clearTimeout(quitTimeout)
-  }
-
-  const enterLightweightMode = async (): Promise<void> => {
-    if (autoLightweightMode === 'core') {
-      await quitWithoutCore()
-    } else if (autoLightweightMode === 'tray') {
-      if (mainWindow && !mainWindow.isVisible()) {
-        mainWindow.destroy()
-        if (process.platform === 'darwin' && app.dock) {
-          app.dock.hide()
-        }
-      }
-    }
-  }
-
-  quitTimeout = setTimeout(enterLightweightMode, autoLightweightDelay * 1000)
-}
+import {
+  cancelLightweightMode,
+  createWindow,
+  handleDeepLink,
+  queueDeepLink,
+  showMainWindow,
+  showWindow
+} from './mainWindow'
+import {
+  mainWindow,
+  needsFirstRunAdmin,
+  notQuitDialog,
+  setNeedsFirstRunAdmin,
+  showError
+} from './windowState'
 
 const syncConfig = getAppConfigSync()
 
@@ -138,7 +83,7 @@ if (
       app.exit()
     } catch {
       // First launch without admin — continue startup and show UI notification
-      needsFirstRunAdmin = true
+      setNeedsFirstRunAdmin(true)
     }
   }
 }
@@ -197,7 +142,7 @@ app.on('second-instance', async (_event, commandline) => {
     if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
       await handleDeepLink(url)
     } else {
-      pendingDeepLink = url
+      queueDeepLink(url)
     }
   }
 })
@@ -207,38 +152,13 @@ app.on('open-url', async (_event, url) => {
     await showMainWindow()
     await handleDeepLink(url)
   } else {
-    pendingDeepLink = url
+    queueDeepLink(url)
   }
 })
 
-let isQuitting = false,
-  notQuitDialog = false
+let isQuitting = false
 
 let lastQuitAttempt = 0
-
-export function setNotQuitDialog(): void {
-  notQuitDialog = true
-}
-
-function showWindow(): number {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) {
-      mainWindow.restore()
-    } else if (!mainWindow.isVisible()) {
-      restoreMainWindowState?.()
-      mainWindow.show()
-    }
-    mainWindow.focusOnWebView()
-    mainWindow.setAlwaysOnTop(true, 'pop-up-menu')
-    mainWindow.focus()
-    mainWindow.setAlwaysOnTop(false)
-
-    if (!mainWindow.isMinimized()) {
-      return 100
-    }
-  }
-  return 500
-}
 
 // A quit asked for again while the dialog is still open waits for the same answer, instead of
 // adding one more listener per attempt
@@ -279,10 +199,7 @@ app.on('before-quit', async (e) => {
     const now = Date.now()
     if (now - lastQuitAttempt < 500) {
       isQuitting = true
-      if (quitTimeout) {
-        clearTimeout(quitTimeout)
-        quitTimeout = null
-      }
+      cancelLightweightMode()
       triggerSysProxy(false, false)
       await stopCore()
       app.exit()
@@ -294,20 +211,14 @@ app.on('before-quit', async (e) => {
 
     if (confirmed) {
       isQuitting = true
-      if (quitTimeout) {
-        clearTimeout(quitTimeout)
-        quitTimeout = null
-      }
+      cancelLightweightMode()
       triggerSysProxy(false, false)
       await stopCore()
       app.exit()
     }
   } else if (notQuitDialog) {
     isQuitting = true
-    if (quitTimeout) {
-      clearTimeout(quitTimeout)
-      quitTimeout = null
-    }
+    cancelLightweightMode()
     triggerSysProxy(false, false)
     await stopCore()
     app.exit()
@@ -315,10 +226,7 @@ app.on('before-quit', async (e) => {
 })
 
 powerMonitor.on('shutdown', async () => {
-  if (quitTimeout) {
-    clearTimeout(quitTimeout)
-    quitTimeout = null
-  }
+  cancelLightweightMode()
   triggerSysProxy(false, false)
   await stopCore()
   app.exit()
@@ -335,6 +243,7 @@ app.whenReady().then(async () => {
   } catch (e) {
     dialog.showErrorBox(t('dialog.appInitFailed'), `${e}`)
     app.quit()
+    return
   }
 
   // Default open or close DevTools by F12 in development
@@ -347,6 +256,10 @@ app.whenReady().then(async () => {
   if (elevationDeclinedByArg && !appConfig.elevationDeclined) {
     await declineElevation()
   }
+  if (process.platform === 'darwin' && process.argv.includes('--koala-wake-quit')) {
+    await quitFromStatus()
+    return
+  }
   const { disableTray = false } = appConfig
   registerIpcMainHandlers()
   if (!(await prepareService())) {
@@ -354,14 +267,6 @@ app.whenReady().then(async () => {
     return
   }
   syncAutoRun().catch(() => {})
-
-  // Check process.argv for deep link URL (cold start on Windows/Linux)
-  if (!pendingDeepLink) {
-    const deepLinkArg = getDeepLinkFromArgs(process.argv)
-    if (deepLinkArg) {
-      pendingDeepLink = deepLinkArg
-    }
-  }
 
   if (process.platform === 'win32') {
     try {
@@ -371,13 +276,15 @@ app.whenReady().then(async () => {
     }
   }
 
-  const createWindowPromise = createWindow(appConfig)
+  const createWindowPromise = createWindow(appConfig, getDeepLinkFromArgs(process.argv))
 
   let coreStarted = false
 
   const coreStartPromise = (async (): Promise<void> => {
     try {
       const [startPromise] = await startCore()
+      // A stop can cancel startup before the controller is ready.
+      if (!startPromise) return
       startPromise
         .catch((e) => {
           // TUN failing to start leaves the core running, so nothing else reports it
@@ -394,6 +301,7 @@ app.whenReady().then(async () => {
   })()
 
   await createWindowPromise
+  if (process.argv.includes('--koala-wake')) await showMainWindow()
 
   const uiTasks: Promise<void>[] = [initShortcut()]
 
@@ -419,323 +327,3 @@ app.whenReady().then(async () => {
     showMainWindow()
   })
 })
-
-async function handleDeepLink(url: string): Promise<void> {
-  if (
-    !url.startsWith('clash://') &&
-    !url.startsWith('mihomo://') &&
-    !url.startsWith('koala-clash://')
-  )
-    return
-
-  const urlObj = new URL(url)
-  switch (urlObj.host) {
-    case 'install-config': {
-      try {
-        const profileUrl = urlObj.searchParams.get('url')
-        const profileName = urlObj.searchParams.get('name')
-        if (!profileUrl) {
-          throw new Error(t('error.missingUrlParam'))
-        }
-
-        const confirmed = await showProfileInstallConfirm(profileUrl, profileName)
-
-        if (confirmed) {
-          await addProfileItem({
-            type: 'remote',
-            name: profileName ?? undefined,
-            url: profileUrl
-          })
-          mainWindow?.webContents.send('profileConfigUpdated')
-          new Notification({ title: t('notification.profileImportSuccess') }).show()
-        }
-      } catch (e) {
-        const hwidLimitMatch = `${e}`.match(/HWID_LIMIT:(.*)/)
-        if (hwidLimitMatch && mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('show-hwid-limit-error', hwidLimitMatch[1].trim())
-          return
-        }
-        showError(t('dialog.profileImportFailed'), `${url}\n${e}`)
-      }
-      break
-    }
-  }
-}
-
-async function showProfileInstallConfirm(url: string, name?: string | null): Promise<boolean> {
-  if (!mainWindow) {
-    await createWindow()
-  }
-  let extractedName = name
-
-  if (!extractedName) {
-    try {
-      const axios = (await import('axios')).default
-      const response = await axios.head(url, {
-        timeout: 5000
-      })
-
-      if (response.headers['profile-title']) {
-        extractedName = decodeHeaderText(response.headers['profile-title'])
-      } else {
-        if (response.headers['content-disposition']) {
-          extractedName = parseFilename(response.headers['content-disposition'])
-        }
-      }
-    } catch (error) {
-      // ignore
-    }
-  }
-
-  return new Promise((resolve) => {
-    const delay = showWindow()
-    setTimeout(() => {
-      mainWindow?.webContents.send('show-profile-install-confirm', {
-        url,
-        name: extractedName || name
-      })
-      const handleConfirm = (_event: Electron.IpcMainEvent, confirmed: boolean): void => {
-        ipcMain.off('profile-install-confirm-result', handleConfirm)
-        resolve(confirmed)
-      }
-      ipcMain.once('profile-install-confirm-result', handleConfirm)
-    }, delay)
-  })
-}
-
-function parseFilename(str: string): string {
-  if (str.match(/filename\*=.*''/)) {
-    return decodeURIComponent(str.split(/filename\*=.*''/)[1])
-  } else {
-    const filename = str.split('filename=')[1]
-    return filename?.replace(/"/g, '') || ''
-  }
-}
-
-export async function createWindow(appConfig?: AppConfig): Promise<void> {
-  if (isCreatingWindow) {
-    if (createWindowPromise) {
-      await createWindowPromise
-    }
-    return
-  }
-  isCreatingWindow = true
-  createWindowPromise = new Promise<void>((resolve) => {
-    createWindowPromiseResolve = resolve
-  })
-  try {
-    const config = appConfig ?? (await getAppConfig())
-    const { useWindowFrame = false } = config
-
-    const [mainWindowState] = await Promise.all([
-      Promise.resolve(
-        windowStateKeeper({
-          defaultWidth: 800,
-          defaultHeight: 700,
-          file: 'window-state.json'
-        })
-      ),
-      process.platform === 'darwin'
-        ? createApplicationMenu()
-        : Promise.resolve(Menu.setApplicationMenu(null))
-    ])
-    mainWindow = new BrowserWindow({
-      minWidth: 800,
-      minHeight: 600,
-      width: mainWindowState.width,
-      height: mainWindowState.height,
-      x: mainWindowState.x,
-      y: mainWindowState.y,
-      show: false,
-      frame: useWindowFrame,
-      fullscreenable: false,
-      titleBarStyle: useWindowFrame ? 'default' : 'hidden',
-      titleBarOverlay: false,
-      autoHideMenuBar: true,
-      ...(process.platform === 'linux' ? { icon: icon } : {}),
-      webPreferences: {
-        preload: join(__dirname, '../preload/index.js'),
-        spellcheck: false,
-        sandbox: false
-      }
-    })
-    // manage() maximizes the window if it was saved maximized, and maximize() also shows a hidden
-    // window, which defeats silent start: the state is restored and tracked from the first show
-    const win = mainWindow
-    let windowStateRestored = false
-    restoreMainWindowState = (): void => {
-      restoreMainWindowState = null
-      windowStateRestored = true
-      mainWindowState.manage(win)
-    }
-    if (process.platform === 'darwin' && !useWindowFrame) {
-      mainWindow.setWindowButtonVisibility(false)
-    }
-    mainWindow.on('maximize', () => {
-      mainWindow?.webContents.send('window-maximized')
-    })
-    mainWindow.on('ready-to-show', async () => {
-      const { silentStart = false } = await getAppConfig()
-      if (!silentStart) {
-        if (quitTimeout) {
-          clearTimeout(quitTimeout)
-        }
-        windowShown = true
-        restoreMainWindowState?.()
-        mainWindow?.show()
-        mainWindow?.focusOnWebView()
-      } else {
-        await scheduleLightweightMode()
-      }
-    })
-    mainWindow.webContents.on('did-fail-load', () => {
-      mainWindow?.webContents.reload()
-    })
-
-    mainWindow.webContents.on('render-process-gone', (_event, details) => {
-      if (details.reason === 'clean-exit') return
-      logWindowEvent(`renderer gone (${details.reason}, exit code ${details.exitCode}), reloading`)
-      if (!mainWindow || mainWindow.isDestroyed()) return
-      try {
-        mainWindow.webContents.reload()
-      } catch {
-        // ignore
-      }
-    })
-
-    mainWindow.webContents.on('unresponsive', () => {
-      logWindowEvent('renderer unresponsive, crashing and reloading it')
-      if (!mainWindow || mainWindow.isDestroyed()) return
-      try {
-        mainWindow.webContents.forcefullyCrashRenderer()
-        mainWindow.webContents.reload()
-      } catch {
-        // ignore
-      }
-    })
-
-    mainWindow.on('focus', () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return
-      try {
-        mainWindow.webContents.invalidate()
-      } catch {
-        // ignore
-      }
-    })
-
-    mainWindow.on('show', () => {
-      if (!mainWindow || mainWindow.isDestroyed()) return
-      try {
-        mainWindow.webContents.invalidate()
-      } catch {
-        // ignore
-      }
-    })
-
-    mainWindow.webContents.once('did-finish-load', () => {
-      if (pendingDeepLink) {
-        const url = pendingDeepLink
-        pendingDeepLink = null
-        setTimeout(() => {
-          handleDeepLink(url)
-        }, 500)
-      }
-    })
-
-    // saveState writes the file synchronously, and move fires continuously while dragging
-    const saveWindowState = debounce((): void => {
-      // Until the first show the file still holds the state to restore, maximized or not
-      if (!windowStateRestored) return
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindowState.saveState(mainWindow)
-    }, 500)
-
-    mainWindow.on('close', async (event) => {
-      event.preventDefault()
-      saveWindowState.flush()
-      mainWindow?.hide()
-      if (windowShown) {
-        await scheduleLightweightMode()
-      }
-    })
-
-    mainWindow.on('closed', () => {
-      mainWindow = null
-      restoreMainWindowState = null
-      // A destroyed page never gets to unsubscribe, and a new window starts on the home page
-      setMihomoConnectionsWanted(false).catch(() => {})
-    })
-
-    mainWindow.on('resized', saveWindowState)
-
-    mainWindow.on('unmaximize', () => {
-      saveWindowState()
-      mainWindow?.webContents.send('window-unmaximized')
-    })
-
-    mainWindow.on('move', saveWindowState)
-
-    mainWindow.on('session-end', async () => {
-      triggerSysProxy(false, false)
-      await stopCore()
-    })
-
-    mainWindow.webContents.setWindowOpenHandler((details) => {
-      shell.openExternal(details.url)
-      return { action: 'deny' }
-    })
-    // HMR for renderer base on electron-vite cli.
-    // Load the remote URL for development or the local html file for production.
-    if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
-      mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
-    } else {
-      mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
-    }
-  } finally {
-    isCreatingWindow = false
-    if (createWindowPromiseResolve) {
-      createWindowPromiseResolve()
-      createWindowPromiseResolve = null
-    }
-    createWindowPromise = null
-  }
-}
-
-export async function triggerMainWindow(): Promise<void> {
-  if (mainWindow && mainWindow.isVisible()) {
-    closeMainWindow()
-  } else {
-    await showMainWindow()
-  }
-}
-
-export async function showMainWindow(): Promise<void> {
-  if (quitTimeout) {
-    clearTimeout(quitTimeout)
-  }
-  if (process.platform === 'darwin' && app.dock) {
-    const { useDockIcon = true } = await getAppConfig()
-    if (!useDockIcon) {
-      app.dock.hide()
-    }
-  }
-  if (mainWindow) {
-    windowShown = true
-    restoreMainWindowState?.()
-    mainWindow.show()
-    mainWindow.focusOnWebView()
-  } else {
-    await createWindow()
-    if (mainWindow !== null) {
-      windowShown = true
-      restoreMainWindowState?.()
-      ;(mainWindow as BrowserWindow).show()
-      ;(mainWindow as BrowserWindow).focusOnWebView()
-    }
-  }
-}
-
-export function closeMainWindow(): void {
-  if (mainWindow) {
-    mainWindow.close()
-  }
-}

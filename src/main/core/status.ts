@@ -1,4 +1,4 @@
-import { mainWindow } from '..'
+import { mainWindow } from '../windowState'
 import { safeSend } from '../utils/safeSend'
 
 export class CoreError extends Error {

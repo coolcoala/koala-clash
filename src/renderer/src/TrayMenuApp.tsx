@@ -49,8 +49,8 @@ import {
 } from '@renderer/components/ui/select'
 import DelayDot from '@renderer/components/base/delay-dot'
 import { groupTypeColor, groupTypeIcon } from '@renderer/components/proxies/group-type'
-import mapDark from '@renderer/assets/map_darktheme.svg'
-import mapLight from '@renderer/assets/map_lighttheme.svg'
+import mapDark from '@renderer/assets/map-dark-soft.webp'
+import mapLight from '@renderer/assets/map-light-soft.webp'
 import Power from '@renderer/assets/on_icon.svg'
 import Pause from '@renderer/assets/pause_icon.svg'
 
@@ -107,11 +107,11 @@ const TrayMenuApp: React.FC = () => {
   const coreProblem = coreState?.status === 'error'
   const connected = !coreProblem && isConnectionOn(appConfig, controledMihomoConfig)
   const mixedPort = useMixedPort(profileConfig?.current)
-  const switchBlocked = !coreProblem && isConnectionSwitchBlocked(appConfig, mixedPort)
+  const switchBlocked = !coreProblem && !connected && isConnectionSwitchBlocked(appConfig, mixedPort)
   const [switching, setSwitching] = useState<'connecting' | 'disconnecting' | null>(null)
   const [pendingProfile, setPendingProfile] = useState<string | null>(null)
-  const [testingGroups, setTestingGroups] = useState<ReadonlySet<string>>(new Set())
-  const [testingProxies, setTestingProxies] = useState<ReadonlySet<string>>(new Set())
+  const [testingGroups, setTestingGroups] = useState<ReadonlySet<string>>(() => new Set())
+  const [testingProxies, setTestingProxies] = useState<ReadonlySet<string>>(() => new Set())
   // A node's spinner goes away in the same render as its new number comes in
   const settleTested = useCallback(
     (names: string[]) => setTestingProxies((prev) => withoutItems(prev, names)),
@@ -323,7 +323,7 @@ const TrayMenuApp: React.FC = () => {
       <img
         src={resolvedTheme === 'light' ? mapLight : mapDark}
         alt=""
-        className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover opacity-65 blur-3xl"
+        className="pointer-events-none absolute inset-0 -z-10 h-full w-full object-cover"
       />
 
       <div className="p-2">

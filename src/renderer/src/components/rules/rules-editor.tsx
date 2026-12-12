@@ -192,11 +192,10 @@ const RulesEditor: React.FC = () => {
       )
     : items
 
-  // bring a rule just added at the end into view
+  // Each added rule has a new ID, so later edits leave the scroll position alone.
   useEffect(() => {
     if (!reveal) return
     document.querySelector(`[data-rule-key="${reveal}"]`)?.scrollIntoView({ block: 'nearest' })
-    setReveal(null)
   }, [reveal])
 
   if (!draft) return null

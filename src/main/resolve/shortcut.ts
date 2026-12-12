@@ -1,6 +1,8 @@
+import { mihomoHotReloadConfig } from '../core/mihomoApi'
 import { app, globalShortcut, ipcMain, Notification } from 'electron'
 import { t } from '../utils/i18n'
-import { mainWindow, setNotQuitDialog, triggerMainWindow } from '..'
+import { mainWindow, setNotQuitDialog } from '../windowState'
+import { triggerMainWindow } from '../mainWindow'
 import {
   getAppConfig,
   getControledMihomoConfig,
@@ -52,6 +54,7 @@ export async function registerShortcut(
         try {
           if (enable) {
             await patchAppConfig({ proxyMode: true })
+            await mihomoHotReloadConfig()
             if (writeSysProxy) {
               await triggerSysProxy(true, onlyActiveDevice)
             }
@@ -60,6 +63,7 @@ export async function registerShortcut(
               await triggerSysProxy(false, onlyActiveDevice)
             }
             await patchAppConfig({ proxyMode: false })
+            await mihomoHotReloadConfig()
           }
           new Notification({
             title: enable ? t('notification.sysProxyEnabled') : t('notification.sysProxyDisabled')
@@ -79,6 +83,7 @@ export async function registerShortcut(
         const enable = tun?.enable ?? false
         try {
           await patchControledMihomoConfig({ tun: { enable: !enable } })
+          await mihomoHotReloadConfig()
           new Notification({
             title: !enable ? t('notification.tunEnabled') : t('notification.tunDisabled')
           }).show()

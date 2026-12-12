@@ -18,9 +18,9 @@ const HwidLimitAlert = () => {
   const { t } = useTranslation()
   const { hwidLimitError, clearHwidLimitError } = useProfileConfig()
   // Keeps the footer in place while the dialog fades out after the error is cleared
-  const shownSupportUrl = useRef(hwidLimitError)
-  if (hwidLimitError !== null) shownSupportUrl.current = hwidLimitError
-  const supportUrl = shownSupportUrl.current
+  const shownSupportUrlRef = useRef(hwidLimitError)
+  if (hwidLimitError !== null) shownSupportUrlRef.current = hwidLimitError
+  const supportUrl = shownSupportUrlRef.current
 
   return (
     <AlertDialog open={hwidLimitError !== null} onOpenChange={(open) => !open && clearHwidLimitError()}>
