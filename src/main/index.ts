@@ -16,7 +16,7 @@ import { syncAutoRun } from './sys/autoRun'
 import { prepareService } from './service/setup'
 import { initProfileUpdater } from './core/profileUpdater'
 import { existsSync, writeFileSync } from 'fs'
-import { exePath, isPortable, taskDir } from './utils/dirs'
+import { isPortable, taskDir } from './utils/dirs'
 import { declineElevation, ELEVATION_DECLINED_ARG } from './utils/elevation'
 import { t } from './utils/i18n'
 import {
@@ -114,12 +114,6 @@ exit
 
 if (process.platform === 'linux') {
   app.relaunch = customRelaunch
-}
-
-if (process.platform === 'win32' && !exePath().startsWith('C')) {
-  // https://github.com/electron/electron/issues/43278
-  // https://github.com/electron/electron/issues/36698
-  app.commandLine.appendSwitch('in-process-gpu')
 }
 
 const initPromise = init()
