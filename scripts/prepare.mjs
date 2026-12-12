@@ -30,7 +30,6 @@ let MIHOMO_ALPHA_VERSION
 
 const MIHOMO_ALPHA_MAP = {
   'win32-x64': 'mihomo-windows-amd64-v1',
-  'win32-ia32': 'mihomo-windows-386',
   'win32-arm64': 'mihomo-windows-arm64',
   'darwin-x64': 'mihomo-darwin-amd64-v1',
   'darwin-arm64': 'mihomo-darwin-arm64',
@@ -59,7 +58,6 @@ const MIHOMO_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download
 
 const MIHOMO_MAP = {
   'win32-x64': 'mihomo-windows-amd64-v1',
-  'win32-ia32': 'mihomo-windows-386',
   'win32-arm64': 'mihomo-windows-arm64',
   'darwin-x64': 'mihomo-darwin-amd64-v1',
   'darwin-arm64': 'mihomo-darwin-arm64',
@@ -241,7 +239,6 @@ const SERVICE_REPO = 'coolcoala/sparkle-service'
 const resolveService = () => {
   const map = {
     'win32-x64': 'koala-clash-service-windows-amd64-v1',
-    'win32-ia32': 'koala-clash-service-windows-386',
     'win32-arm64': 'koala-clash-service-windows-arm64',
     'darwin-x64': 'koala-clash-service-darwin-amd64-v1',
     'darwin-arm64': 'koala-clash-service-darwin-arm64',

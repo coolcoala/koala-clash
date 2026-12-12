@@ -12,7 +12,6 @@ const ALPHA_RELEASE_URL = 'https://github.com/MetaCubeX/mihomo/releases/download
 // The same assets scripts/prepare.mjs bundles into builds that opt into the alpha core
 const ALPHA_ASSETS: Record<string, string> = {
   'win32-x64': 'mihomo-windows-amd64-v1',
-  'win32-ia32': 'mihomo-windows-386',
   'win32-arm64': 'mihomo-windows-arm64',
   'darwin-x64': 'mihomo-darwin-amd64-v1',
   'darwin-arm64': 'mihomo-darwin-arm64',
