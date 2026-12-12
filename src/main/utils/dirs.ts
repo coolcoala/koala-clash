@@ -5,6 +5,7 @@ import path from 'path'
 import { getAppConfigSync } from '../config/app'
 import { t } from './i18n'
 import { dataDir } from './appPaths'
+import { userScopedSocketPath } from './userScopedSocketPath'
 
 export { appConfigPath, dataDir, exeDir, exePath, isPortable } from './appPaths'
 
@@ -47,15 +48,18 @@ export function mihomoIpcPath(): string {
   if (process.platform === 'win32') {
     return '\\\\.\\pipe\\Koala-Clash\\mihomo'
   }
+  // Fast User Switching keeps both sessions alive. Use the UI user's real UID,
+  // including when the bundled core runs with elevated privileges.
+  const uid = process.platform === 'darwin' ? process.getuid?.() : undefined
   const { core = 'mihomo' } = getAppConfigSync()
   try {
     if (hasCorePermission(lstatSync(mihomoCorePath(core)).mode)) {
-      return '/tmp/koala-clash-mihomo-api.sock'
+      return userScopedSocketPath('koala-clash-mihomo-api', uid)
     }
   } catch {
     // The selected core may not be installed yet.
   }
-  return '/tmp/koala-clash-mihomo-api-noperm.sock'
+  return userScopedSocketPath('koala-clash-mihomo-api-noperm', uid)
 }
 
 // The names the service is known by, from brand/brand.go in coolcoala/sparkle-service. They must
