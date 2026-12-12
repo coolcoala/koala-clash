@@ -1,0 +1,34 @@
+name: Quality
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      # Only the core is needed for IPC tests. Skip installer resources.
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun run install-electron
+      - run: node scripts/prepare.mjs --core-only
+      - run: bun run typecheck
+      - run: bun run test
+      - if: runner.os == 'Linux'
+        run: bun run lint:check && bun run check:unused && bun run check:cycles
+      - run: bun run build:app
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a bun run test:electron
+      - if: runner.os != 'Linux'
+        run: bun run test:electron

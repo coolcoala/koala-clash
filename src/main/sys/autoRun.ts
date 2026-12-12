@@ -1,6 +1,6 @@
 import { exePath, homeDir, taskDir } from '../utils/dirs'
 import { execWithElevation, isRunningAsAdmin } from '../utils/elevation'
-import { getAppConfig } from '../config'
+import { getAppConfig } from '../config/app'
 import { app } from 'electron'
 import { mkdir, readFile, rm, writeFile } from 'fs/promises'
 import { execFile } from 'child_process'

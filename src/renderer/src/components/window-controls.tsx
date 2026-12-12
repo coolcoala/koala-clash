@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { onIpc } from '@renderer/utils/ipc'
 import { platform } from '@renderer/utils/init'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 
@@ -6,7 +7,7 @@ const WindowControls: React.FC = () => {
   const { appConfig } = useAppConfig()
   const { useWindowFrame = false } = appConfig || {}
   const [isMaximized, setIsMaximized] = useState(false)
-  const [isFocused, setIsFocused] = useState(document.hasFocus())
+  const [isFocused, setIsFocused] = useState(() => document.hasFocus())
   const isMac = platform === 'darwin'
 
   useEffect(() => {
@@ -17,8 +18,8 @@ const WindowControls: React.FC = () => {
     const onMaximize = (): void => setIsMaximized(true)
     const onUnmaximize = (): void => setIsMaximized(false)
 
-    window.electron.ipcRenderer.on('window-maximized', onMaximize)
-    window.electron.ipcRenderer.on('window-unmaximized', onUnmaximize)
+    const detachMaximize = onIpc('window-maximized', onMaximize)
+    const detachUnmaximize = onIpc('window-unmaximized', onUnmaximize)
 
     const onFocus = (): void => setIsFocused(true)
     const onBlur = (): void => setIsFocused(false)
@@ -26,8 +27,8 @@ const WindowControls: React.FC = () => {
     window.addEventListener('blur', onBlur)
 
     return () => {
-      window.electron.ipcRenderer.removeAllListeners('window-maximized')
-      window.electron.ipcRenderer.removeAllListeners('window-unmaximized')
+      detachMaximize()
+      detachUnmaximize()
       window.removeEventListener('focus', onFocus)
       window.removeEventListener('blur', onBlur)
     }

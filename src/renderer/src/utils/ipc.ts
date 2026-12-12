@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { TitleBarOverlayOptions } from 'electron'
 
 // Listens to a message from the main process and returns the function that stops listening.
@@ -545,7 +546,6 @@ export async function setMainLanguage(lang: string): Promise<void> {
 
 // Override window.alert to use toast notifications instead of system dialogs
 async function alert<T>(msg: T): Promise<void> {
-  const { toast } = await import('sonner')
   const msgStr = typeof msg === 'string' ? msg : JSON.stringify(msg)
   toast.error(msgStr)
 }

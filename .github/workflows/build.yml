@@ -67,8 +67,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        run: npm install -g pnpm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
 
       - name: Determine and Update Version
         shell: bash
@@ -77,12 +81,12 @@ jobs:
           VERSION=$(jq -r '.version' package.json)
 
           if [ "${{ github.event.inputs.version }}" == "" ]; then
-            BASE_VERSION=$(echo $VERSION | awk -F. '{print $1"."$2"."$3+1}')
+            BASE_VERSION=$(echo "$VERSION" | awk -F. '{print $1"."$2"."$3+1}')
             VERSION_PREFIX=${VERSION_PREFIX:-beta}
             RELEASE_VERSION="${BASE_VERSION}-${VERSION_PREFIX}-${GIT_COMMIT_HASH}"
           else
             INPUT_VERSION="${{ github.event.inputs.version }}"
-            CLEAN_VERSION=$(echo "$INPUT_VERSION" | sed 's/^v//')
+            CLEAN_VERSION=${INPUT_VERSION#v}
             if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               echo "Invalid version format: $INPUT_VERSION"
               exit 1
@@ -104,12 +108,11 @@ jobs:
 
       - name: Install Dependencies and Prepare
         env:
-          npm_config_arch: ${{ matrix.arch }}
-          npm_config_target_arch: ${{ matrix.arch }}
+          ELECTRON_INSTALL_ARCH: ${{ matrix.arch }}
         shell: bash
         run: |
-          SKIP_PREPARE=1 pnpm install
-          pnpm prepare --${{ matrix.arch }}
+          SKIP_PREPARE=1 bun install --frozen-lockfile
+          bun run prepare --${{ matrix.arch }}
 
       - name: Create Apple API Key file
         if: startsWith(matrix.os, 'macos')
@@ -119,8 +122,6 @@ jobs:
 
       - name: Build
         env:
-          npm_config_arch: ${{ matrix.arch }}
-          npm_config_target_arch: ${{ matrix.arch }}
           CSC_LINK: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_CERTIFICATE || '' }}
           CSC_KEY_PASSWORD: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_CERTIFICATE_PASSWORD || '' }}
           CSC_NAME: ${{ startsWith(matrix.os, 'macos') && secrets.APPLE_SIGNING_IDENTITY || '' }}
@@ -130,16 +131,15 @@ jobs:
         shell: bash
         run: |
           if [[ "${{ matrix.os }}" == "windows-latest" ]]; then
-            pnpm build:win ${{ matrix.format }} --${{ matrix.arch }}
+            bun run build:win ${{ matrix.format }} --${{ matrix.arch }}
           elif [[ "${{ matrix.os }}" == "ubuntu-latest" ]]; then
-            pnpm build:linux ${{ matrix.format }} --${{ matrix.arch }}
+            bun run build:linux ${{ matrix.format }} --${{ matrix.arch }}
           else
-            pnpm build:mac --${{ matrix.arch }}
+            bun run build:mac --${{ matrix.arch }}
             # extra/ holds one arch's core and service: fetch the other arch's, then package it alone
             if [[ -n "${{ matrix.cross_arch }}" ]]; then
-              pnpm prepare --${{ matrix.cross_arch }}
-              npm_config_arch=${{ matrix.cross_arch }} npm_config_target_arch=${{ matrix.cross_arch }} \
-                pnpm exec electron-builder --publish never --mac --${{ matrix.cross_arch }}
+              bun run prepare --${{ matrix.cross_arch }}
+              bun run electron-builder --publish never --mac --${{ matrix.cross_arch }}
             fi
           fi
 
@@ -154,7 +154,7 @@ jobs:
 
       - name: Generate latest.yml
         shell: bash
-        run: SKIP_CHANGELOG=1 pnpm updater
+        run: SKIP_CHANGELOG=1 bun run updater
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4

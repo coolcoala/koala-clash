@@ -26,9 +26,9 @@ function MiniWindow(props: { dark: boolean; className?: string }): React.JSX.Ele
     >
       <div className="w-3 rounded-sm" style={{ backgroundColor: surface }} />
       <div className="flex flex-1 flex-col gap-1">
-        {[0.9, 0.7, 0.8].map((w, i) => (
+        {[0.9, 0.7, 0.8].map((w) => (
           <div
-            key={i}
+            key={w}
             className="h-2.5 rounded-sm"
             style={{ width: `${w * 100}%`, backgroundColor: surface }}
           />

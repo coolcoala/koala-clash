@@ -1,4 +1,4 @@
-// i18n module for main process
+import { normalizeLanguage, type Language } from '../../shared/language'
 
 type Translations = {
   [key: string]: string
@@ -11,129 +11,6 @@ type LocaleTranslations = {
   dialog: Translations
   error: Translations
   ui: Translations
-}
-
-const zhCN: LocaleTranslations = {
-  tray: {
-    userCancelled: '用户取消操作',
-    userCancelledCheck: '用户已取消',
-    coreStartError: '内核启动失败',
-    showWindow: '显示窗口',
-    enable: '连接',
-    disable: '断开连接',
-    rule: '规则',
-    global: '全局',
-    modeLabel: '代理模式（{{mode}}）',
-    ruleMode: '规则模式',
-    globalMode: '全局模式',
-    subscriptionConfig: '订阅',
-    quitKeepCore: '退出并保留内核',
-    restartApp: '重启应用',
-    quitApp: '退出应用',
-    retest: '测试延迟',
-    controllerListenError: '外部控制器启动失败',
-    tunStartFailed: 'TUN 启动失败：内核没有权限。请前往“设置 → 内核”授予权限'
-  },
-  menu: {
-    about: '关于',
-    aboutApp: '关于 Koala Clash',
-    hide: '隐藏',
-    hideOthers: '隐藏其他',
-    showAll: '显示全部',
-    quitKeepCore: '退出并保留内核',
-    restartApp: '重启应用',
-    quitApp: '退出应用',
-    edit: '编辑',
-    undo: '撤销',
-    redo: '重做',
-    cut: '剪切',
-    copy: '复制',
-    paste: '粘贴',
-    delete: '删除',
-    selectAll: '全选',
-    tools: '工具',
-    openDirectory: '打开目录',
-    appDirectory: '应用目录',
-    workDirectory: '工作目录',
-    coreDirectory: '内核目录',
-    logDirectory: '日志目录',
-    reload: '重新加载',
-    devTools: '开发者工具',
-    window: '窗口',
-    minimize: '最小化',
-    close: '关闭',
-    bringAllToFront: '前置所有窗口',
-    help: '帮助',
-    learnMore: '了解更多',
-    reportIssue: '报告问题',
-    version: '版本 {{version}}',
-    ok: '确定'
-  },
-  notification: {
-    sysProxyEnabled: '系统代理已开启',
-    sysProxyDisabled: '系统代理已关闭',
-    sysProxyNoPort: '系统代理未开启',
-    sysProxyNoPortBody: '混合端口已关闭，请在“端口与访问”中设置',
-    tunEnabled: 'TUN 已开启',
-    tunDisabled: 'TUN 已关闭',
-    serviceUnavailable: '服务不可用',
-    serviceUnavailableBody: '内核已在没有服务的情况下运行',
-    serviceUnavailableTunOff: '内核已在没有服务的情况下运行，TUN 已关闭',
-    sysProxyRestored: '系统代理已被更改，已恢复',
-    sysProxyRestoreFailed: '无法恢复系统代理',
-    switchedToRuleMode: '已切换至规则模式',
-    switchedToGlobalMode: '已切换至全局模式',
-    profileImportSuccess: '订阅导入成功'
-  },
-  dialog: {
-    appInitFailed: 'Koala Clash 启动失败',
-    profileImportFailed: '订阅导入失败',
-    selectFile: '选择文件'
-  },
-  error: {
-    missingUrlParam: '导入链接中缺少订阅地址（url 参数）',
-    keyCannotBeEmpty: '密钥不能为空',
-    publicKeyNotInitialized: '公钥未初始化',
-    privateKeyNotInitialized: '私钥未初始化',
-    serviceApiNotInitialized: '服务 API 未初始化',
-    keyManagerNotInitialized: '密钥管理器未初始化',
-    keyManagerNotInitializedHint: '密钥管理器未初始化，请先调用 initKeyManager',
-    userCancelled: '用户取消操作',
-    userCancelledCheck: '用户已取消',
-    serviceInitFailed: '服务初始化失败：{{error}}',
-    serviceInstallFailed: '服务安装失败：{{error}}',
-    servicePortable: '便携版无法使用服务',
-    serviceUninstallFailed: '服务卸载失败：{{error}}',
-    serviceStartFailed: '服务启动失败：{{error}}',
-    serviceStopFailed: '服务停止失败：{{error}}',
-    serviceRestartFailed: '服务重启失败：{{error}}',
-    networkResetOrTimeout: '订阅服务器无响应：{{url}}。请检查网络，或在订阅设置中开启“使用代理更新”',
-    serverCertExpired: '订阅服务器的证书已过期：{{url}}',
-    unableToVerifyCert: '无法验证订阅服务器的证书：{{url}}',
-    certVerificationFailed: '订阅服务器的证书验证失败：{{url}}',
-    requestFailed: '订阅下载失败：{{error}}',
-    duplicateProfile: '该订阅已存在',
-    profileEditsNotApplied: '{{name}}：订阅已更新，但套用您的修改后内核无法加载新配置，因此修改未应用。请在配置编辑器中检查',
-    subscriptionFormatError: '订阅内容不是有效的配置，请检查链接或联系服务商',
-    corePathError: '找不到内核文件',
-    alphaCoreNotSupported: '当前平台不支持预览版内核',
-    windowsElevationFailed: '获取管理员权限失败：{{error}}',
-    linuxElevationFailed: '获取管理员权限失败：{{error}}',
-    macosElevationFailed: '获取管理员权限失败：{{error}}',
-    autoUpdateNotSupported: '当前不支持自动更新，请手动下载新版本',
-    sha256NotFound: 'GitHub Release 中没有此文件的 SHA-256 校验值',
-    updateChecksumMismatch: '更新文件校验失败：本地为 {{local}}，应为 {{expected}}。请重新下载',
-    downloadCancelled: '下载已取消',
-    downloadFailed: '更新下载失败',
-    userCancelledDownload: '用户取消下载',
-    coreUnreachable: '内核无响应',
-    unknown: '未知错误'
-  },
-  ui: {
-    blankSubscription: '空白配置',
-    defaultRemoteName: '订阅',
-    defaultLocalName: '本地配置'
-  }
 }
 
 const enUS: LocaleTranslations = {
@@ -156,7 +33,7 @@ const enUS: LocaleTranslations = {
     retest: 'Test latency',
     controllerListenError: "The external controller couldn't start",
     tunStartFailed:
-      "TUN couldn't start because the core has no permissions. Grant them in Settings → Core"
+      "TUN couldn't start. Check the startup mode and permissions in Settings → Core."
   },
   menu: {
     about: 'About',
@@ -284,7 +161,7 @@ const ruRU: LocaleTranslations = {
     retest: 'Проверить задержку',
     controllerListenError: 'Не удалось запустить внешний контроллер',
     tunStartFailed:
-      'Не удалось включить TUN: у ядра нет прав. Выдайте их в разделе «Настройки → Ядро»'
+      'Не удалось включить TUN. Проверьте режим запуска и права в разделе «Настройки → Ядро».'
   },
   menu: {
     about: 'О программе',
@@ -393,18 +270,19 @@ const ruRU: LocaleTranslations = {
   }
 }
 
-const locales: { [key: string]: LocaleTranslations } = {
-  'zh-CN': zhCN,
+const locales: Record<Language, LocaleTranslations> = {
   'en-US': enUS,
   'ru-RU': ruRU
 }
 
-let currentLanguage = 'ru-RU'
+let currentLanguage: Language = 'en-US'
+
+export function getLanguage(): Language {
+  return currentLanguage
+}
 
 export function setLanguage(lang: string): void {
-  if (locales[lang]) {
-    currentLanguage = lang
-  }
+  currentLanguage = normalizeLanguage(lang)
 }
 
 // {{name}} in a translation is replaced by params.name, as in the renderer's i18next

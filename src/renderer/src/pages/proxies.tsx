@@ -6,7 +6,7 @@ import { Spinner } from '@renderer/components/ui/spinner'
 import BasePage from '@renderer/components/base/base-page'
 import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { mihomoChangeProxy, mihomoCloseAllConnections, mihomoProxyDelay } from '@renderer/utils/ipc'
-import { useEffect, useMemo, useRef, useState, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState, useCallback, useSyncExternalStore } from 'react'
 import { useLocation } from 'react-router-dom'
 import { GroupedVirtuoso, GroupedVirtuosoHandle } from 'react-virtuoso'
 import ProxyItem from '@renderer/components/proxies/proxy-item'
@@ -32,6 +32,18 @@ import {
   Zap
 } from 'lucide-react'
 
+function getColumns(): number {
+  if (window.matchMedia('(min-width: 1536px)').matches) return 5
+  if (window.matchMedia('(min-width: 1280px)').matches) return 4
+  if (window.matchMedia('(min-width: 1024px)').matches) return 3
+  return 2
+}
+
+function subscribeToResize(notify: () => void): () => void {
+  window.addEventListener('resize', notify)
+  return () => window.removeEventListener('resize', notify)
+}
+
 const Proxies: React.FC = () => {
   const { t } = useTranslation()
   const location = useLocation()
@@ -45,14 +57,12 @@ const Proxies: React.FC = () => {
   } = appConfig || {}
   const { profileConfig } = useProfileConfig()
   const pingDisplay = resolvePingDisplay(appConfig, profileConfig)
-  const [cols, setCols] = useState(1)
+  const cols = useSyncExternalStore(subscribeToResize, getColumns)
   const [isOpen, setIsOpen] = useState<boolean[]>([])
   const [delaying, setDelaying] = useState<boolean[]>([])
   const [searchValue, setSearchValue] = useState<string[]>([])
   const iconLoadTick = useGroupIconCache(groups)
-  const delayingProxiesRef = useRef<Set<string>>(new Set())
-  const completedProxiesRef = useRef<Set<string>>(new Set())
-  const [delayingTick, setDelayingTick] = useState(0)
+  const [delayingProxies, setDelayingProxies] = useState<ReadonlySet<string>>(() => new Set())
   const prevGroupsLengthRef = useRef(0)
   const [isSettingModalOpen, setIsSettingModalOpen] = useState(false)
   const virtuosoRef = useRef<GroupedVirtuosoHandle>(null)
@@ -94,15 +104,6 @@ const Proxies: React.FC = () => {
     prevExpandProxyGroupsRef.current = expandProxyGroups
     setIsOpen((prev) => prev.map(() => expandProxyGroups))
   }, [expandProxyGroups])
-
-  useEffect(() => {
-    if (completedProxiesRef.current.size > 0) {
-      const completed = completedProxiesRef.current
-      completedProxiesRef.current = new Set()
-      completed.forEach((name) => delayingProxiesRef.current.delete(name))
-      setDelayingTick((c) => c + 1)
-    }
-  }, [groups])
 
   const { groupCounts, allProxies } = useMemo(() => {
     const groupCounts: number[] = []
@@ -164,11 +165,23 @@ const Proxies: React.FC = () => {
     []
   )
 
-  const { recordDelay, flushDelays } = useDelayResults(mutate)
+  const settleTested = useCallback((names: string[]) => {
+    setDelayingProxies((prev) => {
+      if (!names.some((name) => prev.has(name))) return prev
+      const next = new Set(prev)
+      names.forEach((name) => next.delete(name))
+      return next
+    })
+  }, [])
+  const { recordDelay, flushDelays } = useDelayResults(mutate, settleTested)
 
   const onGroupDelay = useCallback(
     async (index: number): Promise<void> => {
-      if (allProxies[index].length === 0) {
+      // A collapsed group has no virtual rows. Test its proxies on the first click too.
+      const targets = isOpen[index]
+        ? allProxies[index]
+        : groups[index].all.filter((p) => p && includesIgnoreCase(p.name, searchValue[index]))
+      if (!isOpen[index]) {
         setIsOpen((prev) => {
           const newOpen = [...prev]
           newOpen[index] = true
@@ -180,35 +193,27 @@ const Proxies: React.FC = () => {
         newDelaying[index] = true
         return newDelaying
       })
-      allProxies[index].forEach((p) => delayingProxiesRef.current.add(p.name))
-      setDelayingTick((c) => c + 1)
-      await testProxiesDelay(allProxies[index], groups[index].testUrl, (name, delay) => {
-        if (delay !== undefined) recordDelay(name, delay)
-        completedProxiesRef.current.add(name)
-      })
-      flushDelays()
-      // One fetch at the end picks up what only the core knows, such as a url-test group's choice
-      mutate()
-      setDelaying((prev) => {
-        const newDelaying = [...prev]
-        newDelaying[index] = false
-        return newDelaying
-      })
+      const names = targets.map((proxy) => proxy.name)
+      setDelayingProxies((prev) => new Set([...prev, ...names]))
+      try {
+        await testProxiesDelay(targets, groups[index].testUrl, (name, delay) => {
+          if (delay === undefined) settleTested([name])
+          else recordDelay(name, delay)
+        })
+      } finally {
+        flushDelays()
+        // One fetch at the end picks up the core's latest choice for a url-test group.
+        mutate()
+        setDelaying((prev) => {
+          const next = [...prev]
+          next[index] = false
+          return next
+        })
+        settleTested(names)
+      }
     },
-    [allProxies, groups, mutate, recordDelay, flushDelays]
+    [allProxies, groups, isOpen, searchValue, mutate, recordDelay, flushDelays, settleTested]
   )
-
-  const calcCols = useCallback((): number => {
-    if (window.matchMedia('(min-width: 1536px)').matches) {
-      return 5
-    } else if (window.matchMedia('(min-width: 1280px)').matches) {
-      return 4
-    } else if (window.matchMedia('(min-width: 1024px)').matches) {
-      return 3
-    } else {
-      return 2
-    }
-  }, [])
 
   const toggleOpen = useCallback((index: number) => {
     setIsOpen((prev) => {
@@ -266,17 +271,6 @@ const Proxies: React.FC = () => {
     },
     [isOpen, groupCounts, allProxies, groups, cols]
   )
-
-  useEffect(() => {
-    setCols(calcCols())
-    const handleResize = (): void => {
-      setCols(calcCols())
-    }
-    window.addEventListener('resize', handleResize)
-    return (): void => {
-      window.removeEventListener('resize', handleResize)
-    }
-  }, [calcCols])
 
   const groupContent = useCallback(
     (index: number) => {
@@ -383,7 +377,6 @@ const Proxies: React.FC = () => {
       isOpen,
       searchValue,
       delaying,
-      iconLoadTick,
       toggleOpen,
       updateSearchValue,
       scrollToCurrentProxy,
@@ -429,7 +422,7 @@ const Proxies: React.FC = () => {
                     group={currentGroups[groupIndex]}
                     pingDisplay={pingDisplay}
                     selected={proxy.name === currentGroups[groupIndex]?.now}
-                    isGroupDelaying={delayingProxiesRef.current.has(proxy.name)}
+                    isGroupDelaying={delayingProxies.has(proxy.name)}
                   />
                 )
               })}
@@ -440,7 +433,7 @@ const Proxies: React.FC = () => {
         <div>Never See This</div>
       )
     },
-    [cols, mutate, onProxyDelay, onChangeProxy, pingDisplay, delayingTick]
+    [cols, mutate, onProxyDelay, onChangeProxy, pingDisplay, delayingProxies]
   )
 
   return (
@@ -478,6 +471,7 @@ const Proxies: React.FC = () => {
       <div ref={scrollContainerRef} className="h-[calc(100vh-58px)]">
         <GroupedVirtuoso
           ref={virtuosoRef}
+          context={iconLoadTick}
           groupCounts={groupCounts}
           groupContent={groupContent}
           itemContent={itemContent}

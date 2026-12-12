@@ -15,7 +15,7 @@ import {
 import { copyFileSync, writeFileSync } from 'fs'
 import { t } from '../utils/i18n'
 import { execWithElevation } from '../utils/elevation'
-import { getAppConfig } from '../config'
+import { getAppConfig } from '../config/app'
 import { isServiceUnavailableError, setupFirewall as setupServiceFirewall } from '../service/api'
 
 export function getFilePath(ext: string[]): string[] | undefined {

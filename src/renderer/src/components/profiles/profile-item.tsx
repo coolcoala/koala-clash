@@ -257,11 +257,8 @@ const ProfileItem: React.FC<Props> = (props) => {
   }
 
   useEffect(() => {
-    if (isDragging) {
-      setTimeout(() => setDisableSelect(true), 100)
-    } else {
-      setTimeout(() => setDisableSelect(false), 100)
-    }
+    const timer = setTimeout(() => setDisableSelect(isDragging), 100)
+    return () => clearTimeout(timer)
   }, [isDragging])
 
   const handleSelect = (): void => {

@@ -71,7 +71,7 @@ const ProfileSettingsModal: React.FC<Props> = (props) => {
   const [url, setUrl] = useState(item.url ?? '')
   const [ua, setUa] = useState(item.ua ?? '')
   const [useProxy, setUseProxy] = useState(!!item.useProxy)
-  const [frequency, setFrequency] = useState(frequencyOf(item))
+  const [frequency, setFrequency] = useState(() => frequencyOf(item))
   const [touched, setTouched] = useState({ name: false, url: false })
   const [saving, setSaving] = useState(false)
   const [confirmClose, setConfirmClose] = useState(false)

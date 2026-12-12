@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { AnimatePresence, motion } from 'motion/react'
@@ -99,9 +99,12 @@ const Settings: React.FC = () => {
     return (): void => observer.disconnect()
   }, [])
 
-  useEffect(() => {
-    // a link to a row scrolls to it on its own
+  // Clearing a temporary highlight must not scroll the section back to the top.
+  const resetSectionScroll = useEffectEvent(() => {
     if (!highlighted) scrollRef.current?.scrollTo({ top: 0 })
+  })
+  useEffect(() => {
+    resetSectionScroll()
   }, [sectionId])
 
   if (!current) return <Navigate to="/settings/connection" replace />

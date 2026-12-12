@@ -39,7 +39,7 @@ interface AppConfig {
   disableTray?: boolean
   autoLightweight?: boolean
   autoLightweightDelay?: number
-  autoLightweightMode?: 'core' | 'tray'
+  autoLightweightMode?: 'core' | 'tray' | 'status'
   diffWorkDir?: boolean
   // macOS: while TUN is on, the system DNS points to a public server, which TUN can intercept
   setSystemDns?: boolean

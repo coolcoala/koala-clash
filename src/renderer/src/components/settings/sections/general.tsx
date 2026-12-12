@@ -23,6 +23,12 @@ import {
   useIntParser
 } from '../ui'
 
+const isMac = platform === 'darwin'
+type BackgroundMode = NonNullable<AppConfig['autoLightweightMode']>
+
+// Only hiding the window without stopping Electron can happen immediately.
+const minDelayFor = (mode: BackgroundMode): number => (mode === 'tray' ? 0 : 5)
+
 const GeneralSection: React.FC = () => {
   const { t, currentLanguage, changeLanguage, languages } = useLanguage()
   const intIn = useIntParser()
@@ -30,17 +36,22 @@ const GeneralSection: React.FC = () => {
   const {
     silentStart = false,
     autoCheckUpdate = false,
-    autoLightweight = false,
-    autoLightweightMode = 'core',
-    autoLightweightDelay = 60
+    autoLightweight = isMac,
+    autoLightweightMode = isMac ? 'status' : 'core',
+    autoLightweightDelay = isMac ? 30 : 60
   } = appConfig || {}
   const { data: autoRun, mutate: mutateAutoRun } = useSWR('checkAutoRun', checkAutoRun)
 
-  // closing only the window may happen at once; stopping the app waits at least 5 seconds
-  const minDelay = autoLightweightMode === 'core' ? 5 : 0
-  const delay = useDraft(autoLightweightDelay, intIn(minDelay, 86400), (v) =>
+  const mode = !isMac && autoLightweightMode === 'status' ? 'tray' : autoLightweightMode
+  const minDelay = minDelayFor(mode)
+  const delay = useDraft(Math.max(autoLightweightDelay, minDelay), intIn(minDelay, 86400), (v) =>
     patchAppConfig({ autoLightweightDelay: v })
   )
+  const changeMode = (next: BackgroundMode): Promise<void> =>
+    patchAppConfig({
+      autoLightweightMode: next,
+      autoLightweightDelay: Math.max(autoLightweightDelay, minDelayFor(next))
+    })
 
   return (
     <Section title={t('settings.general.title')}>
@@ -106,31 +117,37 @@ const GeneralSection: React.FC = () => {
           <Row
             id="lightweight-mode"
             label={t('settings.general.keep')}
-            description={autoLightweightMode === 'core' && t('settings.general.keepCoreHint')}
+            description={mode === 'core' && t('settings.general.keepCoreHint')}
             control={
-              <Segmented
-                ariaLabel={t('settings.general.keep')}
-                value={autoLightweightMode}
-                onChange={(v) =>
-                  patchAppConfig({
-                    autoLightweightMode: v,
-                    autoLightweightDelay:
-                      v === 'core' ? Math.max(autoLightweightDelay, 5) : autoLightweightDelay
-                  })
-                }
-                options={[
-                  { value: 'core', label: t('settings.general.keepCore') },
-                  {
-                    value: 'tray',
-                    label:
-                      platform === 'darwin'
-                        ? t('settings.general.keepCoreAndMenu')
-                        : t('settings.general.keepCoreAndTray')
-                  }
-                ]}
-              />
+              isMac ? (
+                <Select value={mode} onValueChange={(value) => changeMode(value as BackgroundMode)}>
+                  <SelectTrigger size="sm" className="w-48" aria-label={t('settings.general.keep')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="core">{t('settings.general.keepCore')}</SelectItem>
+                    <SelectItem value="status">{t('settings.general.keepCoreAndStatus')}</SelectItem>
+                    <SelectItem value="tray">{t('settings.general.keepCoreAndMenu')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              ) : (
+                <Segmented
+                  ariaLabel={t('settings.general.keep')}
+                  value={mode}
+                  onChange={changeMode}
+                  options={[
+                    { value: 'core', label: t('settings.general.keepCore') },
+                    { value: 'tray', label: t('settings.general.keepCoreAndTray') }
+                  ]}
+                />
+              )
             }
           />
+          {mode === 'status' && (
+            <p className="px-3.5 py-2.5 text-[13px] leading-[18px] text-muted-foreground text-pretty">
+              {t('settings.general.keepStatusHint')}
+            </p>
+          )}
           <Row
             id="lightweight-delay"
             label={t('settings.general.after')}

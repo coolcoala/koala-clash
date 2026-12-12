@@ -1,10 +1,8 @@
-import {
-  getControledMihomoConfig,
-  getProfileConfig,
-  getProfile,
-  getProfileStr,
-  getAppConfig
-} from '../config'
+import { getAppConfig } from '../config/app'
+import { getControledMihomoConfig } from '../config/mihomoStore'
+import { getProfile, getProfileStr, getProfileConfig } from '../config/profileStore'
+import { PORT_KEYS, resolvePorts } from '../config/ports'
+import { triggerSysProxy } from '../sys/sysproxy'
 import { mihomoProfileWorkDir, mihomoWorkConfigPath, rulePath } from '../utils/dirs'
 import { parseYaml, stringifyYaml } from '../utils/yaml'
 import { mkdir, readFile, writeFile } from 'fs/promises'
@@ -18,24 +16,15 @@ import {
 import { linkGeoFiles } from '../utils/geo'
 import { existsSync } from 'fs'
 import { ruleProblem, ruleScopeOf } from '../../shared/rule-check'
+import { publishRuntimeConfig } from './runtimeConfig'
 
-let runtimeConfigStr: string,
-  rawProfileStr: string,
-  currentProfileStr: string,
-  runtimeConfig: MihomoConfig,
-  lastMixedPort: number | undefined
+export { PORT_KEYS, getMixedPort, getEffectivePorts } from '../config/ports'
+
+let lastMixedPort: number | undefined
 
 const LOG_LEVELS: readonly LogLevel[] = ['silent', 'error', 'warning', 'info', 'debug']
 
 const STDOUT_PARSEABLE_LOG_LEVELS: readonly LogLevel[] = ['info', 'debug']
-
-export const PORT_KEYS: readonly MihomoPortKey[] = [
-  'port',
-  'socks-port',
-  'redir-port',
-  'tproxy-port',
-  'mixed-port'
-]
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -43,42 +32,6 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 function isLogLevel(value: unknown): value is LogLevel {
   return LOG_LEVELS.includes(value as LogLevel)
-}
-
-function isPort(value: unknown): value is number {
-  return Number.isInteger(value) && (value as number) > 0 && (value as number) <= 65535
-}
-
-// A port declared by the profile wins, unless the user has set that port in the app settings
-function resolvePorts(
-  profile: Partial<MihomoConfig>,
-  controledMihomoConfig: Partial<MihomoConfig>,
-  customPorts: MihomoPortKey[]
-): Record<MihomoPortKey, MihomoPortInfo> {
-  const ports = {} as Record<MihomoPortKey, MihomoPortInfo>
-  for (const key of PORT_KEYS) {
-    const declared = profile[key]
-    const profileValue = isPort(declared) ? declared : undefined
-    const fromProfile = profileValue !== undefined && !customPorts.includes(key)
-    ports[key] = {
-      value: fromProfile
-        ? profileValue
-        : (controledMihomoConfig[key] ?? defaultControledMihomoConfig[key] ?? 0),
-      profileValue,
-      fromProfile
-    }
-  }
-  return ports
-}
-
-export async function getEffectivePorts(): Promise<Record<MihomoPortKey, MihomoPortInfo>> {
-  const { current } = await getProfileConfig()
-  const { customPorts = [] } = await getAppConfig()
-  return resolvePorts(await getProfile(current), await getControledMihomoConfig(), customPorts)
-}
-
-export async function getMixedPort(): Promise<number> {
-  return (await getEffectivePorts())['mixed-port'].value
 }
 
 // Like the ports, a log level declared by the profile wins unless the user has set one in the app settings
@@ -169,12 +122,6 @@ export async function getEffectiveGeo(): Promise<MihomoGeoSettings> {
   return resolveGeo(await getProfile(current), await getControledMihomoConfig(), customGeo)
 }
 
-// 辅助函数：处理带偏移量的规则
-// Own rules (profiles/<id>.rules.yaml) the core would refuse in the last built config
-let skippedRules: SkippedRules = { rules: [] }
-
-export const getSkippedRules = (): SkippedRules => skippedRules
-
 // "N,RULE" puts a rule at position N; the rule itself follows the number
 const withoutOffset = (line: string): string => {
   const parts = line.split(',')
@@ -197,11 +144,11 @@ function processRulesWithOffset(ruleStrings: string[], currentRules: string[], i
       const rule = parts.slice(1).join(',')
 
       if (isAppend) {
-        // 后置规则的插入位置计算
+        // Append offsets count from the end of the list.
         const insertPosition = Math.max(0, rules.length - Math.min(offset, rules.length))
         rules.splice(insertPosition, 0, rule)
       } else {
-        // 前置规则的插入位置计算
+        // Prepend offsets count from the start.
         const insertPosition = Math.min(offset, rules.length)
         rules.splice(insertPosition, 0, rule)
       }
@@ -213,7 +160,16 @@ function processRulesWithOffset(ruleStrings: string[], currentRules: string[], i
   return { normalRules, insertRules: rules }
 }
 
-export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
+// A startup and a settings change may both target the same working file.
+let generation: Promise<unknown> = Promise.resolve()
+
+export function generateProfile(): Promise<{ logLevel: LogLevel }> {
+  const run = generation.then(buildProfile)
+  generation = run.catch(() => {})
+  return run
+}
+
+async function buildProfile(): Promise<{ logLevel: LogLevel }> {
   const { current } = await getProfileConfig()
   const appConfig = await getAppConfig()
   const {
@@ -223,9 +179,10 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
     customGeo = []
   } = appConfig
   const proxyModeEnabled = appConfig.proxyMode ?? false
-  const currentProfile = await getProfile(current)
-  rawProfileStr = await getProfileStr(current)
-  currentProfileStr = stringifyYaml(currentProfile)
+  const raw = await getProfileStr(current)
+  const parsed = parseYaml<MihomoConfig>(raw)
+  const currentProfile = typeof parsed === 'object' ? parsed : ({} as MihomoConfig)
+  const original = stringifyYaml(currentProfile)
   const controledMihomoConfig = await getControledMihomoConfig()
 
   const configToMerge = JSON.parse(JSON.stringify(controledMihomoConfig))
@@ -263,7 +220,7 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
     currentProfile['find-process-mode'] = defaultFindProcessMode
   }
 
-  skippedRules = { profileId: current, rules: [] }
+  let skippedRules: SkippedRules = { profileId: current, rules: [] }
   const ruleFilePath = rulePath(current || 'default')
   if (existsSync(ruleFilePath)) {
     const ruleFileContent = await readFile(ruleFilePath, 'utf-8')
@@ -274,14 +231,12 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
     } | null
 
     if (ruleData && typeof ruleData === 'object') {
-      // 确保 rules 数组存在
       if (!currentProfile.rules) {
         currentProfile.rules = [] as unknown as []
       }
 
       let rules = [...currentProfile.rules] as unknown as string[]
 
-      // 处理前置规则
       if (ruleData.prepend?.length) {
         const { normalRules: prependRules, insertRules } = processRulesWithOffset(
           ruleData.prepend,
@@ -290,7 +245,6 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
         rules = [...prependRules, ...insertRules]
       }
 
-      // 处理后置规则
       if (ruleData.append?.length) {
         const { normalRules: appendRules, insertRules } = processRulesWithOffset(
           ruleData.append,
@@ -300,7 +254,6 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
         rules = [...insertRules, ...appendRules]
       }
 
-      // 处理删除规则
       if (ruleData.delete?.length) {
         const deleteSet = new Set(ruleData.delete)
         rules = rules.filter((rule) => {
@@ -341,8 +294,7 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
 
   await cleanProfile(profile)
 
-  runtimeConfig = profile
-  runtimeConfigStr = stringifyYaml(profile)
+  const runtimeConfigStr = stringifyYaml(profile)
   if (diffWorkDir) {
     await prepareProfileWorkDir(current)
   }
@@ -350,6 +302,8 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
     diffWorkDir ? mihomoWorkConfigPath(current) : mihomoWorkConfigPath('work'),
     runtimeConfigStr
   )
+
+  publishRuntimeConfig({ profile, yaml: runtimeConfigStr, raw, parsed: original, skipped: skippedRules })
 
   // The mixed port can follow the profile, so switching profiles may move it
   const previousMixedPort = lastMixedPort
@@ -360,13 +314,13 @@ export async function generateProfile(): Promise<{ logLevel: LogLevel }> {
     proxyModeEnabled &&
     appConfig.sysProxy?.enable
   ) {
-    const { triggerSysProxy } = await import('../sys/sysproxy')
     await triggerSysProxy(true, appConfig.onlyActiveDevice ?? false).catch(() => {})
   }
   return { logLevel: logLevel.value }
 }
 
 async function cleanProfile(profile: MihomoConfig): Promise<void> {
+  // The startup listener needs Mihomo's readiness message. Restore the configured level afterwards.
   if (!STDOUT_PARSEABLE_LOG_LEVELS.includes(profile['log-level'])) {
     profile['log-level'] = 'info'
   }
@@ -424,13 +378,6 @@ function configureLanSettings(profile: MihomoConfig): void {
     return
   }
 
-  if (!profile['allow-lan']) {
-    delete partialProfile['allow-lan']
-    delete partialProfile['lan-allowed-ips']
-    delete partialProfile['lan-disallowed-ips']
-    return
-  }
-
   const allowedIps = profile['lan-allowed-ips']
   if (allowedIps?.length === 0) {
     delete partialProfile['lan-allowed-ips']
@@ -479,20 +426,4 @@ async function prepareProfileWorkDir(current: string | undefined): Promise<void>
     await mkdir(mihomoProfileWorkDir(current), { recursive: true })
   }
   await linkGeoFiles(mihomoProfileWorkDir(current))
-}
-
-export async function getRuntimeConfigStr(): Promise<string> {
-  return runtimeConfigStr
-}
-
-export async function getRawProfileStr(): Promise<string> {
-  return rawProfileStr
-}
-
-export async function getCurrentProfileStr(): Promise<string> {
-  return currentProfileStr
-}
-
-export async function getRuntimeConfig(): Promise<MihomoConfig> {
-  return runtimeConfig
 }

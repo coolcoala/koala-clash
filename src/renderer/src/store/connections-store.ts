@@ -14,8 +14,7 @@ interface ConnectionsStore {
   info: ConnectionsInfo
   isPaused: boolean
   togglePause: () => void
-  removeClosedById: (id: string) => void
-  clearAllClosed: () => void
+  clearClosed: (ids: string[] | null) => void
 }
 
 const MAX_CLOSED = 300
@@ -26,8 +25,10 @@ const initialInfo: ConnectionsInfo = {
   memory: 0
 }
 
+let previousSampleTime: number | undefined
 let previousActiveMap = new Map<string, ControllerConnectionDetail>()
-// Set while the connections page is shown: the core streams the list only then
+// Shared by the connections page and the process picker in the rules editor.
+let streamSubscribers = 0
 let streaming = false
 
 export const useConnectionsStore = create<ConnectionsStore>((set) => ({
@@ -35,10 +36,16 @@ export const useConnectionsStore = create<ConnectionsStore>((set) => ({
   closed: [],
   info: initialInfo,
   isPaused: false,
-  togglePause: (): void => set((s) => ({ isPaused: !s.isPaused })),
-  removeClosedById: (id): void =>
-    set((s) => ({ closed: s.closed.filter((conn) => conn.id !== id) })),
-  clearAllClosed: (): void => set({ closed: [] })
+  togglePause: (): void => {
+    // Keep the previous IDs for history, but never count paused traffic as one sample.
+    previousSampleTime = undefined
+    set((s) => ({ isPaused: !s.isPaused }))
+  },
+  clearClosed: (ids): void => {
+    if (ids === null) return set({ closed: [] })
+    const removed = new Set(ids)
+    set((s) => ({ closed: s.closed.filter((conn) => !removed.has(conn.id)) }))
+  }
 }))
 
 const handleIpcPayload = (payload: ControllerConnections): void => {
@@ -53,14 +60,17 @@ const handleIpcPayload = (payload: ControllerConnections): void => {
     prevInfo.downloadTotal !== downloadTotal ||
     prevInfo.memory !== memory
 
-  if (infoChanged) {
-    useConnectionsStore.setState({ info: { uploadTotal, downloadTotal, memory } })
+  const info = infoChanged ? { uploadTotal, downloadTotal, memory } : prevInfo
+  const incoming = payload.connections
+  if (state.isPaused || !incoming) {
+    if (infoChanged) useConnectionsStore.setState({ info })
+    return
   }
 
-  if (state.isPaused) return
-  const incoming = payload.connections
-  if (!incoming) return
-
+  // The core requests 500 ms updates, but IPC delivery intervals can vary.
+  const now = performance.now()
+  const seconds = previousSampleTime === undefined ? 0 : (now - previousSampleTime) / 1000
+  previousSampleTime = now
   const currentMap = new Map<string, ControllerConnectionDetail>()
 
   for (const conn of incoming) {
@@ -70,8 +80,9 @@ const handleIpcPayload = (payload: ControllerConnections): void => {
     }
 
     const pre = previousActiveMap.get(conn.id)
-    conn.downloadSpeed = pre ? conn.download - pre.download : 0
-    conn.uploadSpeed = pre ? conn.upload - pre.upload : 0
+    conn.downloadSpeed =
+      pre && seconds > 0 ? Math.max(0, conn.download - pre.download) / seconds : 0
+    conn.uploadSpeed = pre && seconds > 0 ? Math.max(0, conn.upload - pre.upload) / seconds : 0
     conn.isActive = true
 
     previousActiveMap.delete(conn.id)
@@ -82,10 +93,7 @@ const handleIpcPayload = (payload: ControllerConnections): void => {
   if (previousActiveMap.size > 0) {
     const newlyClosed: ControllerConnectionDetail[] = []
     for (const conn of previousActiveMap.values()) {
-      conn.isActive = false
-      conn.downloadSpeed = 0
-      conn.uploadSpeed = 0
-      newlyClosed.push(conn)
+      newlyClosed.push({ ...conn, isActive: false, downloadSpeed: 0, uploadSpeed: 0 })
     }
     const merged = state.closed.concat(newlyClosed)
     nextClosed = merged.length > MAX_CLOSED ? merged.slice(merged.length - MAX_CLOSED) : merged
@@ -94,31 +102,37 @@ const handleIpcPayload = (payload: ControllerConnections): void => {
   previousActiveMap = currentMap
 
   useConnectionsStore.setState({
+    info,
     active: incoming,
     closed: nextClosed
   })
 }
 
 const setStreaming = (next: boolean): void => {
-  if (next && !streaming) {
-    // Totals from before the gap would turn into one huge speed sample
-    previousActiveMap = new Map()
+  if (!next) {
+    previousSampleTime = undefined
+    previousActiveMap.clear()
   }
   streaming = next
   setMihomoConnectionsWanted(next).catch(() => {})
 }
 
-// Streams connections while the calling page is mounted and the window is visible. The closed
-// list is kept between visits, but only grows while the page is watched.
+const syncVisibility = (): void => setStreaming(document.visibilityState === 'visible')
+
 export const useConnectionsStream = (): void => {
   useEffect(() => {
-    // Always sent on mount: a reloaded page must replace whatever the previous one asked for
-    const sync = (): void => setStreaming(document.visibilityState === 'visible')
-    sync()
-    document.addEventListener('visibilitychange', sync)
+    streamSubscribers++
+    if (streamSubscribers === 1) {
+      // Always send the initial state, even if a previous renderer was reloaded.
+      syncVisibility()
+      document.addEventListener('visibilitychange', syncVisibility)
+    }
     return (): void => {
-      document.removeEventListener('visibilitychange', sync)
-      setStreaming(false)
+      streamSubscribers--
+      if (streamSubscribers === 0) {
+        document.removeEventListener('visibilitychange', syncVisibility)
+        setStreaming(false)
+      }
     }
   }, [])
 }
@@ -141,7 +155,8 @@ export const attachConnectionsStore = (): (() => void) => {
     attached = false
     detachIpc?.()
     detachIpc = null
-    previousActiveMap = new Map()
+    previousSampleTime = undefined
+    previousActiveMap.clear()
     useConnectionsStore.setState({
       active: [],
       closed: [],

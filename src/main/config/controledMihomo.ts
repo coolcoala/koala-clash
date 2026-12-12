@@ -1,21 +1,13 @@
 import { controledMihomoConfigPath } from '../utils/dirs'
-import { readFile, writeFile } from 'fs/promises'
-import { parseYaml, stringifyYaml } from '../utils/yaml'
+import { writeFile } from 'fs/promises'
+import { stringifyYaml } from '../utils/yaml'
 import { generateProfile } from '../core/factory'
-import { defaultControledMihomoConfig } from '../utils/template'
+import { getControledMihomoConfig } from './mihomoStore'
+import { setPublicDNS, recoverDNS } from '../sys/dns'
+import { patchMihomoConfig, applyLogLevel } from '../core/mihomoApi'
 import { deepMerge } from '../utils/merge'
 
-let controledMihomoConfig: Partial<MihomoConfig> // mihomo.yaml
-
-export async function getControledMihomoConfig(force = false): Promise<Partial<MihomoConfig>> {
-  if (force || !controledMihomoConfig) {
-    const data = await readFile(controledMihomoConfigPath(), 'utf-8')
-    controledMihomoConfig = parseYaml<Partial<MihomoConfig>>(data) || defaultControledMihomoConfig
-  }
-  if (typeof controledMihomoConfig !== 'object')
-    controledMihomoConfig = defaultControledMihomoConfig
-  return controledMihomoConfig
-}
+export { getControledMihomoConfig } from './mihomoStore'
 
 // Older versions also kept DNS, sniffer, TUN and other core settings here, overriding the
 // profile with them; the profile is now their only source
@@ -35,7 +27,7 @@ const LEGACY_KEYS = [
 ]
 
 export async function removeLegacyControledMihomoKeys(): Promise<void> {
-  await getControledMihomoConfig()
+  const controledMihomoConfig = await getControledMihomoConfig()
   const config = controledMihomoConfig as Record<string, unknown>
   const staleKeys = LEGACY_KEYS.filter((key) => key in config)
   const tun = controledMihomoConfig.tun
@@ -47,16 +39,15 @@ export async function removeLegacyControledMihomoKeys(): Promise<void> {
 }
 
 export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): Promise<void> {
-  await getControledMihomoConfig()
+  const controledMihomoConfig = await getControledMihomoConfig()
   const previousTunEnabled = controledMihomoConfig.tun?.enable ?? false
   const patchToMerge = JSON.parse(JSON.stringify(patch)) as Partial<MihomoConfig>
-  controledMihomoConfig = deepMerge(controledMihomoConfig, patchToMerge)
+  deepMerge(controledMihomoConfig, patchToMerge)
   const { logLevel } = await generateProfile()
   await writeFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig), 'utf-8')
 
   const currentTunEnabled = controledMihomoConfig.tun?.enable ?? false
   if (currentTunEnabled !== previousTunEnabled) {
-    const { setPublicDNS, recoverDNS } = await import('../core/manager')
     if (currentTunEnabled) {
       await setPublicDNS().catch(() => {})
     } else {
@@ -65,7 +56,6 @@ export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): 
   }
 
   try {
-    const { patchMihomoConfig, applyLogLevel } = await import('../core/mihomoApi')
     const { 'log-level': patchedLogLevel, ...rest } = patch as Partial<ControllerConfigs>
     if (Object.keys(rest).length) await patchMihomoConfig(rest)
     if (patchedLogLevel !== undefined) await applyLogLevel(logLevel)

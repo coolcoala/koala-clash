@@ -310,11 +310,9 @@ export default {
   },
 
   languages: {
-    zhCN: 'Simplified Chinese',
     enUS: 'English',
     ruRU: 'Russian',
     native: {
-      zhCN: '简体中文',
       enUS: 'English',
       ruRU: 'Русский'
     }
@@ -455,7 +453,10 @@ export default {
       keep: 'What to keep',
       keepCore: 'Core only',
       keepCoreAndTray: 'Core and tray',
-      keepCoreAndMenu: 'Core and menu',
+      keepCoreAndStatus: 'Core and mini menu',
+      keepCoreAndMenu: 'Core and full menu',
+      keepStatusHint:
+        'The mini menu requires Mihomo to run as a service. With the service, only “Open” and “Quit” remain. Local cores, PAC, global shortcuts, automatic profile updates and network monitoring keep the full menu active.',
       keepCoreHint: 'Only the core keeps running. Open Koala Clash again to bring the window back',
       after: 'Turn on after'
     },

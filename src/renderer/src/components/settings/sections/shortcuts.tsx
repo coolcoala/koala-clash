@@ -91,8 +91,8 @@ function Keys(props: { accel: string }): React.JSX.Element {
       {props.accel
         .split('+')
         .filter(Boolean)
-        .map((token, i) => (
-          <Kbd key={`${token}-${i}`} className="h-5 min-w-5 bg-foreground/10 text-foreground">
+        .map((token) => (
+          <Kbd key={token} className="h-5 min-w-5 bg-foreground/10 text-foreground">
             {display(token)}
           </Kbd>
         ))}

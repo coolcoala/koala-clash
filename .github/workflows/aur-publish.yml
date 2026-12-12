@@ -100,7 +100,7 @@ jobs:
             sed -i 's/^arch=.*/arch=("x86_64" "aarch64")/' PKGBUILD
             # Restore the aarch64 lines if an earlier x86_64-only release stripped them
             if ! grep -q '^source_aarch64=' PKGBUILD; then
-              sed -i '/^sha256sums_x86_64=/a source_aarch64=("${pkgname}-${pkgver}_arm64.deb::${url}/releases/download/${pkgver}/Koala.Clash_arm64.deb")' PKGBUILD
+              sed -i "/^sha256sums_x86_64=/a source_aarch64=(\"\${pkgname}-\${pkgver}_arm64.deb::\${url}/releases/download/\${pkgver}/Koala.Clash_arm64.deb\")" PKGBUILD
             fi
             if grep -q '^sha256sums_aarch64=' PKGBUILD; then
               sed -i "s|^sha256sums_aarch64=.*|sha256sums_aarch64=('${SHA_ARM}')|" PKGBUILD

@@ -78,7 +78,7 @@ const ImportProfileModal: React.FC<Props> = (props) => {
   const [url, setUrl] = useState(item.url ?? '')
   const [touched, setTouched] = useState(false)
   const [name, setName] = useState('')
-  const [emptyName, setEmptyName] = useState(t('profile.blankSubscription'))
+  const [emptyName, setEmptyName] = useState(() => t('profile.blankSubscription'))
   const [useProxy, setUseProxy] = useState(!!item.useProxy)
   const [ua, setUa] = useState('')
   const [busy, setBusy] = useState(false)

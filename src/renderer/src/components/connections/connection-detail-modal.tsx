@@ -376,12 +376,12 @@ const ConnectionDetailModal: React.FC<Props> = ({ connection, onClose }) => {
           )}
 
           {/* Other */}
-          {(connection.metadata.dscp !== 0 ||
+          {((connection.metadata.dscp ?? 0) !== 0 ||
             connection.metadata.dnsMode ||
             connection.metadata.specialProxy ||
             connection.metadata.specialRules) && (
             <Section title={t('connections.sections.other')}>
-              {connection.metadata.dscp !== 0 && (
+              {(connection.metadata.dscp ?? 0) !== 0 && (
                 <CopyableValue
                   label="DSCP"
                   value={connection.metadata.dscp.toString()}

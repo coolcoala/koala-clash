@@ -1,17 +1,18 @@
-/* eslint-disable @typescript-eslint/explicit-function-return-type */
 import fs from 'fs'
 import AdmZip from 'adm-zip'
 import path from 'path'
 import zlib from 'zlib'
-import { execSync } from 'child_process'
+import { createHash } from 'node:crypto'
+import { buildStatus } from './build-status.mjs'
+import digests from './mihomo-checksums.json' with { type: 'json' }
 
 const cwd = process.cwd()
 const TEMP_DIR = path.join(cwd, 'node_modules/.temp')
 let arch = process.arch
 const platform = process.platform
-if (process.argv.slice(2).length !== 0) {
-  arch = process.argv.slice(2)[0].replace('--', '')
-}
+const coreOnly = process.argv.includes('--core-only')
+const target = process.argv.slice(2).find((arg) => arg !== '--core-only')
+if (target) arch = target.replace('--', '')
 
 if (process.env.SKIP_PREPARE === '1') {
   console.log('Skipping prepare script...')
@@ -53,10 +54,8 @@ async function getLatestAlphaVersion() {
 }
 
 /* ======= mihomo release ======= */
-const MIHOMO_VERSION_URL =
-  'https://github.com/MetaCubeX/mihomo/releases/latest/download/version.txt'
+const MIHOMO_VERSION = 'v1.19.34'
 const MIHOMO_URL_PREFIX = `https://github.com/MetaCubeX/mihomo/releases/download`
-let MIHOMO_VERSION
 
 const MIHOMO_MAP = {
   'win32-x64': 'mihomo-windows-amd64-v1',
@@ -66,21 +65,6 @@ const MIHOMO_MAP = {
   'darwin-arm64': 'mihomo-darwin-arm64',
   'linux-x64': 'mihomo-linux-amd64-v1',
   'linux-arm64': 'mihomo-linux-arm64'
-}
-
-// Fetch the latest release version from the version.txt file
-async function getLatestReleaseVersion() {
-  try {
-    const response = await fetchOk(MIHOMO_VERSION_URL, {
-      method: 'GET'
-    })
-    let v = await response.text()
-    MIHOMO_VERSION = v.trim() // Trim to remove extra whitespaces
-    console.log(`Latest release version: ${MIHOMO_VERSION}`)
-  } catch (error) {
-    console.error('Error fetching latest release version:', error.message)
-    process.exit(1)
-  }
 }
 
 /*
@@ -148,9 +132,6 @@ async function resolveSidecar(binInfo) {
   const sidecarPath = path.join(sidecarDir, targetFile)
 
   fs.mkdirSync(sidecarDir, { recursive: true })
-  if (fs.existsSync(sidecarPath)) {
-    fs.rmSync(sidecarPath)
-  }
   const tempDir = path.join(TEMP_DIR, name)
   const tempZip = path.join(tempDir, zipFile)
   const tempExe = path.join(tempDir, exeFile)
@@ -161,39 +142,20 @@ async function resolveSidecar(binInfo) {
       await downloadFile(downloadURL, tempZip)
     }
 
-    if (zipFile.endsWith('.zip')) {
-      const zip = new AdmZip(tempZip)
-      zip.getEntries().forEach((entry) => {
-        console.log(`[DEBUG]: "${name}" entry name`, entry.entryName)
-      })
-      zip.extractAllTo(tempDir, true)
-      fs.renameSync(tempExe, sidecarPath)
-      console.log(`[INFO]: "${name}" unzip finished`)
-    } else {
-      // gz
-      const readStream = fs.createReadStream(tempZip)
-      const writeStream = fs.createWriteStream(sidecarPath)
-      await new Promise((resolve, reject) => {
-        const onError = (error) => {
-          console.error(`[ERROR]: "${name}" gz failed:`, error.message)
-          reject(error)
-        }
-        readStream
-          .pipe(zlib.createGunzip().on('error', onError))
-          .pipe(writeStream)
-          .on('finish', () => {
-            console.log(`[INFO]: "${name}" gunzip finished`)
-            execSync(`chmod 755 ${sidecarPath}`)
-            console.log(`[INFO]: "${name}" chmod binary finished`)
-            resolve()
-          })
-          .on('error', onError)
-      })
+    const archive = fs.readFileSync(tempZip)
+    if (
+      name === 'mihomo' &&
+      createHash('sha256').update(archive).digest('hex') !== digests[zipFile]
+    ) {
+      throw new Error('Mihomo checksum mismatch for ' + zipFile)
     }
-  } catch (err) {
-    // a failed download leaves no sidecar, and a throw here would hide the real error
-    fs.rmSync(sidecarPath, { force: true })
-    throw err
+    const contents = zipFile.endsWith('.zip')
+      ? new AdmZip(archive).readFile(exeFile)
+      : zlib.gunzipSync(archive)
+    if (!contents) throw new Error('Missing core in ' + zipFile)
+    fs.writeFileSync(tempExe, contents, { mode: 0o755 })
+    fs.renameSync(tempExe, sidecarPath)
+    console.log('Prepared ' + zipFile)
   } finally {
     fs.rmSync(tempDir, { recursive: true })
   }
@@ -216,7 +178,7 @@ async function resolveResource(binInfo) {
   await downloadFile(downloadURL, targetPath)
 
   if (needExecutable && platform !== 'win32') {
-    execSync(`chmod 755 ${targetPath}`)
+    fs.chmodSync(targetPath, 0o755)
     console.log(`[INFO]: ${file} chmod finished`)
   }
 
@@ -326,7 +288,17 @@ const resolveFont = async () => {
   console.log(`[INFO]: twemoji.woff2 finished`)
 }
 
+// Never include artifacts from a previous experimental build in a release.
+for (const file of ['sidecar/meow', 'sidecar/meow.exe', 'meow-LICENSE.txt']) {
+  fs.rmSync(path.join(cwd, 'extra', file), { force: true })
+}
+
 const tasks = [
+  {
+    name: 'mac-status',
+    func: () => buildStatus(platform, arch, path.join(cwd, 'extra', 'files', 'koala-status')),
+    retry: 1
+  },
   {
     name: 'mihomo-alpha',
     func: () => getLatestAlphaVersion().then(() => resolveSidecar(MihomoAlpha())),
@@ -335,7 +307,7 @@ const tasks = [
   },
   {
     name: 'mihomo',
-    func: () => getLatestReleaseVersion().then(() => resolveSidecar(mihomo())),
+    func: () => resolveSidecar(mihomo()),
     retry: 5
   },
   { name: 'mmdb', func: resolveMmdb, retry: 5 },
@@ -375,6 +347,7 @@ const tasks = [
 async function runTask() {
   const task = tasks.shift()
   if (!task) return
+  if (coreOnly && task.name !== 'mihomo') return runTask()
   if (task.winOnly && platform !== 'win32') return runTask()
   if (task.linuxOnly && platform !== 'linux') return runTask()
   if (task.unixOnly && platform === 'win32') return runTask()
@@ -392,5 +365,4 @@ async function runTask() {
   return runTask()
 }
 
-runTask()
-runTask()
+await Promise.all([runTask(), runTask()])

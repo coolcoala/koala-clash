@@ -1,0 +1,12 @@
+{
+  "entry": [
+    "src/renderer/src/{main,traymenu}.tsx",
+    "scripts/*.mjs",
+    "tests/electron/*.mjs",
+    "tests/electron/*.cjs"
+  ],
+  "project": ["src/**/*.{ts,tsx,css}", "scripts/*.mjs", "tests/**/*.{ts,cjs,mjs}"],
+  "paths": {
+    "@renderer/*": ["./src/renderer/src/*"]
+  }
+}

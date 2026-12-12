@@ -100,7 +100,7 @@ interface ControllerConnectionDetail {
   rule: string
   rulePayload: string
 
-  // 自定义内容
+  // Computed in the renderer.
   isActive: boolean
   uploadSpeed?: number
   downloadSpeed?: number
@@ -171,7 +171,7 @@ interface ControllerGroupDetail {
   fixed?: string
 }
 
-// 自定义 group 内容
+// Group with its proxy and subgroup details.
 interface ControllerMixedGroup extends ControllerGroupDetail {
   all: (ControllerProxyDetail | ControllerGroupDetail)[]
 }

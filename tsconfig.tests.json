@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.web.json",
+  "compilerOptions": {
+    "composite": false,
+    "types": ["node", "electron-vite/node", "vite/client"]
+  },
+  "include": [
+    "tests/**/*.test.ts",
+    "vitest.config.mts",
+    "src/preload/*.d.ts",
+    "src/renderer/src/utils/env.d.ts",
+    "src/shared/types/*.d.ts"
+  ]
+}

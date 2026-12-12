@@ -36,7 +36,7 @@ jobs:
       - name: Update Version
         run: |
           INPUT_VERSION="${{ inputs.version }}"
-          CLEAN_VERSION=$(echo "$INPUT_VERSION" | sed 's/^v//')
+          CLEAN_VERSION=${INPUT_VERSION#v}
           if [[ ! "$CLEAN_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "Invalid version format: $INPUT_VERSION"
             exit 1
@@ -53,11 +53,16 @@ jobs:
             git push
           fi
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
       - name: Install Dependencies and Updater
         run: |
-          npm install -g pnpm
-          SKIP_PREPARE=1 pnpm install
-          pnpm updater
+          bun install --frozen-lockfile --ignore-scripts
+          bun run updater
 
       # Called from Build: artifacts of this run. Dispatched by hand: artifacts of run_id.
       - uses: actions/download-artifact@v4
@@ -95,7 +100,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           GROUP_ID: ${{ secrets.TELEGRAM_TO_GROUP }}
           CHANNEL_ID: ${{ secrets.TELEGRAM_TO_CHANNEL }}
-        run: pnpm telegram
+        run: bun run telegram
 
   aur:
     needs: [release]

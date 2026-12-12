@@ -1,5 +1,5 @@
 import { appendFile } from 'fs/promises'
-import { getAppConfig } from '../config'
+import { getAppConfig } from '../config/app'
 import { checkElevateTask, deleteElevateTask, runElevateTaskSync } from '../sys/misc'
 import { syncAutoRun } from '../sys/autoRun'
 import { declineElevation, isRunningAsAdmin } from '../utils/elevation'

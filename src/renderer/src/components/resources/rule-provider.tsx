@@ -81,7 +81,7 @@ const RuleProvider: React.FC = () => {
       return (order[a.vehicleType] || 4) - (order[b.vehicleType] || 4)
     })
   }, [data])
-  const [updating, setUpdating] = useState(Array(providers.length).fill(false))
+  const [updating, setUpdating] = useState(() => Array(providers.length).fill(false))
 
   const onUpdate = async (name: string, index: number): Promise<void> => {
     setUpdating((prev) => {

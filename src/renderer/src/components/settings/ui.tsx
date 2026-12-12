@@ -105,8 +105,10 @@ const wellDivider = 'divide-y divide-black/[0.06] dark:divide-white/[0.07]'
  * Only one level: dependents of a row that is already in a well appear as its siblings there.
  */
 export function Nested(props: { open: boolean; children?: React.ReactNode }): React.JSX.Element {
-  const inWell = React.useContext(WellContext)
-  const hasChildren = React.Children.toArray(props.children).some(Boolean)
+  const inWell = React.use(WellContext)
+  const hasChildren = Array.isArray(props.children)
+    ? props.children.some(Boolean)
+    : !!props.children
   return (
     <AnimatePresence initial={false}>
       {props.open && hasChildren && (
@@ -126,7 +128,7 @@ export function Nested(props: { open: boolean; children?: React.ReactNode }): Re
             </div>
           ) : (
             <div className="px-3 pb-3">
-              <WellContext.Provider value={true}>
+              <WellContext value={true}>
                 <div
                   className={cn(
                     wellDivider,
@@ -135,7 +137,7 @@ export function Nested(props: { open: boolean; children?: React.ReactNode }): Re
                 >
                   {props.children}
                 </div>
-              </WellContext.Provider>
+              </WellContext>
             </div>
           )}
         </motion.div>
@@ -160,7 +162,7 @@ export interface RowProps {
 export function Row(props: RowProps): React.JSX.Element {
   const highlighted = useHighlight((s) => !!props.id && s.id === props.id)
   const clearHighlight = useHighlight((s) => s.set)
-  const inWell = React.useContext(WellContext)
+  const inWell = React.use(WellContext)
   const ref = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -228,9 +230,9 @@ export function SwitchRow(
     children?: React.ReactNode
   }
 ): React.JSX.Element {
-  const auto = useId()
+  const autoId = useId()
   const { checked, onChange, switchDisabled, children, ...rest } = props
-  const switchId = `sw-${rest.id ?? auto}`
+  const switchId = `sw-${rest.id ?? autoId}`
   return (
     <Row
       {...rest}
@@ -372,14 +374,17 @@ export function useDraft<T>(
   onCommit: (v: T) => void | Promise<void>,
   format: (v: T) => string = (v) => String(v ?? '')
 ): Draft {
-  const [draft, setDraft] = useState(format(value))
-  const [error, setError] = useState<string | null>(null)
   const saved = format(value)
+  const [previousSaved, setPreviousSaved] = useState(saved)
+  const [draft, setDraft] = useState(saved)
+  const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
+  // Only a new persisted value should discard an in-progress edit.
+  if (previousSaved !== saved) {
+    setPreviousSaved(saved)
     setDraft(saved)
     setError(null)
-  }, [saved])
+  }
 
   const commit = (): void => {
     const r = parse(draft)

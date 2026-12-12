@@ -1,6 +1,6 @@
 import { app, Menu, shell, dialog } from 'electron'
-import { mainWindow } from '..'
-import { getAppConfig } from '../config'
+import { mainWindow } from '../windowState'
+import { getAppConfig } from '../config/app'
 import { quitWithoutCore } from '../core/manager'
 import { dataDir, logDir, mihomoCoreDir, mihomoWorkDir } from '../utils/dirs'
 import { t } from '../utils/i18n'

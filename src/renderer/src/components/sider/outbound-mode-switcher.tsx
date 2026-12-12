@@ -18,25 +18,13 @@ const OutboundModeSwitcher: React.FC = () => {
   // - Collapsing: switch to icon-only immediately (shrink before sidebar narrows)
   // - Expanding: wait for sidebar to finish widening, then switch
   const [iconOnly, setIconOnly] = useState(collapsed)
-  const [fading, setFading] = useState(false)
+  const fading = iconOnly !== collapsed
 
   useEffect(() => {
-    if (collapsed) {
-      setFading(true)
-      const timer = setTimeout(() => {
-        setIconOnly(true)
-        setFading(false)
-      }, 50)
-      return () => clearTimeout(timer)
-    } else {
-      setFading(true)
-      const timer = setTimeout(() => {
-        setIconOnly(false)
-        setFading(false)
-      }, SIDEBAR_ANIMATION_MS)
-      return () => clearTimeout(timer)
-    }
-  }, [collapsed])
+    if (!fading) return
+    const timer = setTimeout(() => setIconOnly(collapsed), collapsed ? 50 : SIDEBAR_ANIMATION_MS)
+    return () => clearTimeout(timer)
+  }, [collapsed, fading])
 
   if (!mode) return null
 

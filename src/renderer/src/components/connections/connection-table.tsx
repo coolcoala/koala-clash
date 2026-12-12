@@ -3,6 +3,7 @@ import { TableComponents, TableVirtuoso } from 'react-virtuoso'
 import { Badge } from '@renderer/components/ui/badge'
 import { Button } from '@renderer/components/ui/button'
 import { calcTraffic } from '@renderer/utils/calc'
+import { connectionTime, sortConnections } from '@renderer/utils/connections'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
 
@@ -12,6 +13,8 @@ import { Trash2, X } from 'lucide-react'
 
 interface Props {
   connections: ControllerConnectionDetail[]
+  listOrderBy: AppConfig['connectionOrderBy']
+  listDirection: AppConfig['connectionDirection']
   setSelected: React.Dispatch<React.SetStateAction<ControllerConnectionDetail | undefined>>
   setIsDetailModalOpen: React.Dispatch<React.SetStateAction<boolean>>
   close: (id: string) => void
@@ -51,7 +54,7 @@ const DEFAULT_COLUMNS: Omit<ColumnConfig, 'label'>[] = [
     minWidth: 80,
     visible: true,
     getValue: (conn) => dayjs(conn.start).fromNow(),
-    sortValue: (conn) => dayjs(conn.start).unix()
+    sortValue: connectionTime
   },
   {
     key: 'type',
@@ -200,23 +203,16 @@ const DEFAULT_COLUMNS: Omit<ColumnConfig, 'label'>[] = [
   }
 ]
 
-// Same order as String.prototype.localeCompare, without setting up the locale on every call
-const collator = new Intl.Collator()
-
 interface TableContext {
   openDetail: (connection: ControllerConnectionDetail) => void
 }
 
 // virtuoso measures the header through its ref
-const ConnectionsTableHead = React.forwardRef<
-  HTMLTableSectionElement,
-  Pick<React.ComponentProps<'thead'>, 'children' | 'style'>
->(({ style, children }, ref) => (
+const ConnectionsTableHead = ({ ref, style, children }: React.ComponentProps<'thead'>) => (
   <thead ref={ref} style={style} className="bg-muted">
     {children}
   </thead>
-))
-ConnectionsTableHead.displayName = 'ConnectionsTableHead'
+)
 
 const ConnectionsTableRow: TableComponents<
   ControllerConnectionDetail,
@@ -242,6 +238,8 @@ const TABLE_COMPONENTS: TableComponents<ControllerConnectionDetail, TableContext
 
 const ConnectionTable: React.FC<Props> = ({
   connections,
+  listOrderBy,
+  listDirection,
   setSelected,
   setIsDetailModalOpen,
   close,
@@ -392,26 +390,14 @@ const ConnectionTable: React.FC<Props> = ({
   )
 
   const sortedConnections = useMemo(() => {
-    if (!sortColumn) return connections
-
-    const column = columnsWithLabels.find((c) => c.key === sortColumn)
-    if (!column) return connections
-
-    return [...connections].sort((a, b) => {
-      const getSortValue = column.sortValue || column.getValue
-      const aValue = getSortValue(a)
-      const bValue = getSortValue(b)
-
-      let comparison = 0
-      if (typeof aValue === 'string' && typeof bValue === 'string') {
-        comparison = collator.compare(aValue, bValue)
-      } else if (typeof aValue === 'number' && typeof bValue === 'number') {
-        comparison = aValue - bValue
-      }
-
-      return sortDirection === 'asc' ? comparison : -comparison
-    })
-  }, [connections, sortColumn, sortDirection, columnsWithLabels])
+    const column = DEFAULT_COLUMNS.find((c) => c.key === sortColumn)
+    return sortConnections(
+      connections,
+      listOrderBy,
+      listDirection,
+      column ? { value: column.sortValue ?? column.getValue, direction: sortDirection } : undefined
+    )
+  }, [connections, listOrderBy, listDirection, sortColumn, sortDirection])
 
   const visibleColumnsFiltered = columnsWithLabels.filter((col) => col.visible)
 

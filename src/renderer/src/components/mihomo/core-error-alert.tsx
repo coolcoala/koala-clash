@@ -30,9 +30,9 @@ const CoreErrorAlert: React.FC = () => {
   const { profileConfig } = useProfileConfig()
   const [restarting, setRestarting] = useState(false)
   // Keeps the content in place while the dialog fades out after the error is cleared
-  const shownError = useRef(error)
-  if (error) shownError.current = error
-  const shown = shownError.current
+  const shownErrorRef = useRef(error)
+  if (error) shownErrorRef.current = error
+  const shown = shownErrorRef.current
 
   const supportUrl = profileConfig?.items?.find(
     (item) => item.id === profileConfig.current

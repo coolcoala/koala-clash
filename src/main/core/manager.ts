@@ -1,6 +1,7 @@
-import { ChildProcess, execFile, execFileSync, spawn } from 'child_process'
+import { ChildProcess, execFile, spawn } from 'child_process'
 import {
   dataDir,
+  hasCorePermission,
   installedCores,
   logPath,
   mihomoCorePath,
@@ -10,14 +11,19 @@ import {
   mihomoWorkConfigPath,
   mihomoWorkDir
 } from '../utils/dirs'
-import { generateProfile, getRuntimeConfig } from './factory'
+import { generateProfile } from './factory'
+import { getRuntimeConfig, getRuntimeConfigStr } from './runtimeConfig'
 import {
-  getAppConfig,
-  getControledMihomoConfig,
-  getProfileConfig,
-  patchAppConfig,
-  patchControledMihomoConfig
-} from '../config'
+  configDigest,
+  readStatusSession,
+  removeStatusSession,
+  saveStatusSession
+} from './statusSession'
+import { isStopping, stopChildProcess } from './childLifecycle'
+import { getAppConfig, patchAppConfig } from '../config/app'
+import { getProfileConfig } from '../config/profileStore'
+import { getControledMihomoConfig, patchControledMihomoConfig } from '../config/controledMihomo'
+import { recoverDNS, setPublicDNS } from '../sys/dns'
 import { app, ipcMain, net, Notification } from 'electron'
 import {
   startMihomoTraffic,
@@ -30,16 +36,15 @@ import {
   setControllerViaService,
   mihomoUpgrade
 } from './mihomoApi'
-import { readFile, rm, writeFile } from 'fs/promises'
+import { lstat, readFile, rm, writeFile } from 'fs/promises'
 import { promisify } from 'util'
-import { mainWindow, showError } from '..'
+import { mainWindow, showError } from '../windowState'
 import path from 'path'
 import os from 'os'
 import { existsSync } from 'fs'
 import { disableSysProxy, triggerSysProxy } from '../sys/sysproxy'
 import { getAxios } from './mihomoApi'
 import {
-  setSysDns,
   serviceCoreEvents,
   startCore as startServiceCore,
   stopCore as stopServiceCoreRequest,
@@ -94,12 +99,16 @@ function isUserCancelledError(error: unknown): boolean {
   )
 }
 
-let setPublicDNSTimer: NodeJS.Timeout | null = null
-let recoverDNSTimer: NodeJS.Timeout | null = null
 let networkDetectionTimer: NodeJS.Timeout | null = null
 let networkDownHandled = false
 
-let child: ChildProcess
+interface LocalCore {
+  process: ChildProcess
+  startup: Promise<unknown> | null
+  cancelStart?: () => void
+}
+
+let child: LocalCore | undefined
 let retry = 10
 
 // The (re)start in flight, settled once its controller is up or the start has failed
@@ -175,10 +184,11 @@ export function startCore(detached = false): Promise<Promise<void>[]> {
 
 async function launchCore(detached = false): Promise<Promise<void>[]> {
   const {
-    core = 'mihomo',
+    core: selected,
     diffWorkDir = false,
     corePermissionMode = 'elevated'
   } = await getAppConfig()
+  const core = selected === 'mihomo-alpha' ? selected : 'mihomo'
   const { current } = await getProfileConfig()
 
   // A detached core outlives the app, which the service does on its own for the core it runs
@@ -213,6 +223,21 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   // Checked by a local binary of the core; one only the service has reports errors as it starts
   const testCorePath = viaService ? mihomoCorePath(core) : corePath
   if (existsSync(testCorePath)) await checkProfile(testCorePath)
+  const workDir = diffWorkDir ? mihomoProfileWorkDir(current) : mihomoWorkDir()
+  if (viaService && !serviceCore && !child && nativeMenu) {
+    const saved = await readStatusSession(dataDir())
+    if (
+      saved?.core === core &&
+      saved.digest === configDigest(workDir, await getRuntimeConfigStr())
+    ) {
+      const status = await getServiceCoreStatus().catch(() => null)
+      if (status?.pid === saved.pid && status.start_time === saved.start) {
+        const started = await launchServiceCore(core, workDir, logLevel, true)
+        await removeStatusSession(dataDir()).catch(() => {})
+        return started
+      }
+    }
+  }
   await stopCore()
   if (tun?.enable) {
     try {
@@ -223,7 +248,6 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
       })
     }
   }
-  const workDir = diffWorkDir ? mihomoProfileWorkDir(current) : mihomoWorkDir()
   if (viaService) {
     return launchServiceCore(core, workDir, logLevel)
   }
@@ -235,7 +259,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   const env = {
     PATH: process.env.PATH
   }
-  child = spawn(
+  const launched = spawn(
     corePath,
     [
       '-d',
@@ -253,8 +277,10 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
       env: env
     }
   )
+  const local: LocalCore = { process: launched, startup: coreStarting }
+  child = local
   if (detached) {
-    child.unref()
+    launched.unref()
     return new Promise((resolve) => {
       resolve([new Promise(() => {})])
     })
@@ -266,19 +292,22 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     outputTail.splice(0, outputTail.length - CORE_OUTPUT_TAIL)
   }
   // The log outlives this core, so its exit must not end it
-  child.stdout?.pipe(coreLog, { end: false })
-  child.stderr?.pipe(coreLog, { end: false })
-  child.stdout?.on('data', rememberOutput)
-  child.stderr?.on('data', rememberOutput)
+  launched.stdout?.pipe(coreLog, { end: false })
+  launched.stderr?.pipe(coreLog, { end: false })
+  launched.stdout?.on('data', rememberOutput)
+  launched.stderr?.on('data', rememberOutput)
   return new Promise((resolve, reject) => {
     let ready = false
-    child.on('error', (error) => {
+    const isCurrent = (): boolean => child === local && !isStopping(launched)
+    // A stop may time out without a close event while the controller is still starting.
+    local.cancelStart = () => resolve([])
+    launched.on('error', (error) => {
+      if (!isCurrent()) return
       reject(isSpawnFailure(error) ? new CoreError('binary-missing', error) : error)
     })
-    child.on('close', async (code, signal) => {
-      await writeFile(logPath(), `[Manager]: Core closed, code: ${code}, signal: ${signal}\n`, {
-        flag: 'a'
-      })
+    launched.on('close', async (code, signal) => {
+      if (!isCurrent()) return
+      void logManager(`Core closed, code: ${code}, signal: ${signal}`)
       const failure = new CoreError(
         'crashed',
         [`code: ${code}, signal: ${signal}`, ...outputTail].join('\n')
@@ -289,7 +318,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
         return
       }
       if (retry) {
-        await writeFile(logPath(), `[Manager]: Try Restart Core\n`, { flag: 'a' })
+        void logManager('Try Restart Core')
         retry--
         await restartCore()
       } else {
@@ -304,7 +333,8 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     // so this can come before the line that says it is listening
     let sawTunPermissionError = false
     let checkTun: (() => void) | null = null
-    child.stdout?.on('data', async (data) => {
+    launched.stdout?.on('data', async (data) => {
+      if (!isCurrent()) return
       const text = pendingOutput + data.toString()
       const end = text.lastIndexOf('\n') + 1
       pendingOutput = text.slice(end)
@@ -326,6 +356,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
 
       if (process.platform === 'win32' && str.includes('updater: finished')) {
         await runCore(() => stopCore(true))
+        return
       }
 
       const controllerUp =
@@ -333,10 +364,10 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
         (process.platform === 'win32' && str.includes('RESTful API pipe listening at'))
       if (controllerUp) {
         ready = true
+        local.cancelStart = undefined
         setCoreStatus('running')
         resolve([
           new Promise<void>((resolve, reject) => {
-            const core = child
             let done = false
             let tunHandled = false
 
@@ -347,7 +378,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
               mainWindow?.webContents.send('groupsUpdated')
               mainWindow?.webContents.send('rulesUpdated')
               await new Promise((r) => setTimeout(r, 100))
-              await applyLogLevel(logLevel).catch(() => {})
+              if (isCurrent()) await applyLogLevel(logLevel).catch(() => {})
               resolve()
             }
 
@@ -362,14 +393,19 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
 
             const since = Date.now()
             const poll = setInterval(() => {
-              const exited = core.exitCode !== null || core.signalCode !== null
+              const exited = launched.exitCode !== null || launched.signalCode !== null
               // Providers fetched for the first time can take this long; past it the groups are
               // shown as they are
               const tooLong = Date.now() - since > 60_000
-              if (exited || tooLong || existsSync(readyFile)) {
+              if (exited || !isCurrent()) {
+                clearInterval(poll)
+                resolve()
+                return
+              }
+              if (tooLong || existsSync(readyFile)) {
                 clearInterval(poll)
                 rm(readyFile, { force: true }).catch(() => {})
-                if (!exited) finish()
+                finish()
               }
             }, 20)
           })
@@ -379,12 +415,58 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
       checkTun?.()
       if (controllerUp) {
         await startMihomoTraffic()
+        if (!isCurrent()) return
         await startMihomoConnections()
+        if (!isCurrent()) return
         startMihomoLogs(logLevel)
         retry = 10
       }
     })
   })
+}
+
+// Only the service owns a core that can safely outlive the UI. Locally launched
+// Mihomo writes to Electron's stdout pipe and may exit with SIGPIPE if it closes.
+const nativeMenu = process.platform === 'darwin' && app.isPackaged
+let serviceLaunch: { core: ServiceCore; workDir: string } | undefined
+
+export async function parkForStatus(stillHidden: () => boolean): Promise<boolean> {
+  const launch = serviceLaunch
+  const eligible = (): boolean =>
+    nativeMenu &&
+    !!launch &&
+    serviceCore &&
+    serviceLaunch === launch &&
+    !serviceCoreBusy &&
+    !coreStarting &&
+    !serviceLostTimer &&
+    getCoreState().status === 'running' &&
+    stillHidden()
+  if (!launch || !eligible()) return false
+  const { pid, start_time } = await getServiceCoreStatus()
+  if (
+    typeof pid !== 'number' ||
+    !Number.isSafeInteger(pid) ||
+    pid <= 0 ||
+    typeof start_time !== 'string' ||
+    !start_time
+  )
+    return false
+  await saveStatusSession(dataDir(), {
+    core: launch.core,
+    pid,
+    start: start_time,
+    digest: configDigest(launch.workDir, await getRuntimeConfigStr())
+  })
+  if (eligible()) return true
+  await removeStatusSession(dataDir())
+  return false
+}
+
+export async function quitFromStatus(): Promise<void> {
+  await triggerSysProxy(false, false).catch(() => {})
+  await stopCore()
+  app.exit()
 }
 
 // The running core was started by the service, which keeps it running and restarts it on a crash
@@ -447,7 +529,8 @@ async function runWithoutService(): Promise<void> {
 async function launchServiceCore(
   core: ServiceCore,
   workDir: string,
-  logLevel: LogLevel
+  logLevel: LogLevel,
+  reconnect = false
 ): Promise<Promise<void>[]> {
   setCoreStatus('starting')
   serviceCoreBusy = true
@@ -457,12 +540,14 @@ async function launchServiceCore(
       onDisconnect: handleServiceLost
     })
     // Returns once the core has applied the whole config, providers included
-    await startServiceCore({
-      core,
-      // The service adds the controller and its own post-up hook
-      args: ['-d', workDir],
-      max_log_file_size_mb: 20
-    })
+    if (!reconnect) {
+      await startServiceCore({
+        core,
+        // The service adds the controller and its own post-up hook
+        args: ['-d', workDir],
+        max_log_file_size_mb: 20
+      })
+    }
   } catch (error) {
     serviceCoreEvents.stop()
     throw new CoreError('crashed', error)
@@ -470,9 +555,10 @@ async function launchServiceCore(
     serviceCoreBusy = false
   }
   serviceCore = true
+  serviceLaunch = { core, workDir }
   serviceFallbackNotified = false
   serviceCoreLogLevel = logLevel
-  await logManager('Core started by the service')
+  await logManager(reconnect ? 'Reconnected to service core' : 'Core started by the service')
   await resumeServiceCore()
   return [Promise.resolve()]
 }
@@ -575,6 +661,7 @@ async function stopServiceCore(): Promise<void> {
     serviceCoreBusy = false
   }
   serviceCore = false
+  serviceLaunch = undefined
   setControllerViaService(false)
 }
 
@@ -599,9 +686,15 @@ export async function stopCore(force = false): Promise<void> {
     await stopServiceCore()
   }
 
-  if (child && !child.killed) {
-    await stopChildProcess(child)
-    child = undefined as unknown as ChildProcess
+  if (nativeMenu) await removeStatusSession(dataDir()).catch(() => {})
+  if (child) {
+    const stopping = child
+    await stopChildProcess(stopping.process, logManager)
+    stopping.cancelStart?.()
+    if (child !== stopping) return
+    // A replacement launch owns pending group requests until it becomes ready.
+    if (!coreStarting || coreStarting === stopping.startup) markGroupsReady()
+    child = undefined
   }
   setCoreStatus('stopped')
 
@@ -627,77 +720,6 @@ export async function stopCore(force = false): Promise<void> {
     }
     await rm(path.join(dataDir(), 'core.pid')).catch(() => {})
   }
-}
-
-async function stopChildProcess(process: ChildProcess): Promise<void> {
-  return new Promise<void>((resolve) => {
-    if (!process || process.killed) {
-      resolve()
-      return
-    }
-
-    const pid = process.pid
-    if (!pid) {
-      resolve()
-      return
-    }
-
-    process.removeAllListeners()
-
-    let isResolved = false
-    const timers: NodeJS.Timeout[] = []
-
-    const resolveOnce = async (): Promise<void> => {
-      if (!isResolved) {
-        isResolved = true
-
-        timers.forEach((timer) => clearTimeout(timer))
-        resolve()
-      }
-    }
-
-    process.once('close', resolveOnce)
-    process.once('exit', resolveOnce)
-
-    try {
-      process.kill('SIGINT')
-
-      const timer1 = setTimeout(async () => {
-        if (!process.killed && !isResolved) {
-          try {
-            if (pid) {
-              globalThis.process.kill(pid, 0)
-              process.kill('SIGTERM')
-            }
-          } catch {
-            await resolveOnce()
-          }
-        }
-      }, 3000)
-      timers.push(timer1)
-
-      const timer2 = setTimeout(async () => {
-        if (!process.killed && !isResolved) {
-          try {
-            if (pid) {
-              globalThis.process.kill(pid, 0)
-              process.kill('SIGKILL')
-              await writeFile(logPath(), `[Manager]: Force killed process ${pid} with SIGKILL\n`, {
-                flag: 'a'
-              })
-            }
-          } catch {
-            // ignore
-          }
-          await resolveOnce()
-        }
-      }, 6000)
-      timers.push(timer2)
-    } catch (error) {
-      resolveOnce()
-      return
-    }
-  })
 }
 
 // A failed start leaves no core running, while a rejected readiness promise (e.g. TUN) does not
@@ -774,8 +796,8 @@ export async function keepCoreAlive(): Promise<void> {
   if (serviceCore) return
   try {
     await startCore(true)
-    if (child && child.pid) {
-      await writeFile(path.join(dataDir(), 'core.pid'), child.pid.toString())
+    if (child?.process.pid) {
+      await writeFile(path.join(dataDir(), 'core.pid'), child.process.pid.toString())
     }
   } catch (e) {
     showError(t('tray.coreStartError'), `${e}`)
@@ -856,28 +878,12 @@ export async function manualGrantCorePermition(
   await Promise.all(targetCores.map((core) => grantPermission(core)))
 }
 
-export function checkCorePermissionSync(coreName: 'mihomo' | 'mihomo-alpha'): boolean {
-  if (process.platform === 'win32') return true
-  try {
-    const corePath = mihomoCorePath(coreName)
-    const stdout = execFileSync('ls', ['-l', corePath], { encoding: 'utf8' })
-    const permissions = stdout.trim().split(/\s+/)[0]
-    return permissions.includes('s') || permissions.includes('S')
-  } catch {
-    return false
-  }
-}
-
 export async function checkCorePermission(): Promise<{ mihomo: boolean; 'mihomo-alpha': boolean }> {
-  const execFilePromise = promisify(execFile)
-
   const checkPermission = async (coreName: 'mihomo' | 'mihomo-alpha'): Promise<boolean> => {
+    if (process.platform === 'win32') return false
     try {
-      const corePath = mihomoCorePath(coreName)
-      const { stdout } = await execFilePromise('ls', ['-l', corePath])
-      const permissions = stdout.trim().split(/\s+/)[0]
-      return permissions.includes('s') || permissions.includes('S')
-    } catch (error) {
+      return hasCorePermission((await lstat(mihomoCorePath(coreName))).mode)
+    } catch {
       return false
     }
   }
@@ -920,86 +926,6 @@ export async function revokeCorePermission(cores?: ('mihomo' | 'mihomo-alpha')[]
   await Promise.all(targetCores.map((core) => revokePermission(core)))
 }
 
-export async function getDefaultDevice(): Promise<string> {
-  const execFilePromise = promisify(execFile)
-  const { stdout: deviceOut } = await execFilePromise('route', ['-n', 'get', 'default'])
-  let device = deviceOut.split('\n').find((s) => s.includes('interface:'))
-  device = device?.trim().split(' ').slice(1).join(' ')
-  if (!device) throw new Error('Get device failed')
-  return device
-}
-
-async function getDefaultService(): Promise<string> {
-  const execFilePromise = promisify(execFile)
-  const device = await getDefaultDevice()
-  const { stdout: order } = await execFilePromise('networksetup', ['-listnetworkserviceorder'])
-  const block = order.split('\n\n').find((s) => s.includes(`Device: ${device}`))
-  if (!block) throw new Error('Get networkservice failed')
-  for (const line of block.split('\n')) {
-    if (line.match(/^\(\d+\).*/)) {
-      return line.trim().split(' ').slice(1).join(' ')
-    }
-  }
-  throw new Error('Get service failed')
-}
-
-async function getOriginDNS(): Promise<void> {
-  const execFilePromise = promisify(execFile)
-  const service = await getDefaultService()
-  const { stdout: dns } = await execFilePromise('networksetup', ['-getdnsservers', service])
-  if (dns.startsWith("There aren't any DNS Servers set on")) {
-    await patchAppConfig({ originDNS: 'Empty' })
-  } else {
-    await patchAppConfig({ originDNS: dns.trim().replace(/\n/g, ' ') })
-  }
-}
-
-// The service sets it while it runs the core; the command is the way without it
-async function setDNS(dns: string): Promise<void> {
-  const service = await getDefaultService()
-  const dnsServers = dns.split(' ')
-  const { corePermissionMode } = await getAppConfig()
-  if (corePermissionMode === 'service') {
-    try {
-      await setSysDns(service, dnsServers)
-      return
-    } catch {
-      // An unreachable service leaves the command
-    }
-  }
-  const execFilePromise = promisify(execFile)
-  await execFilePromise('networksetup', ['-setdnsservers', service, ...dnsServers])
-}
-
-export async function setPublicDNS(): Promise<void> {
-  if (process.platform !== 'darwin') return
-  if (net.isOnline()) {
-    const { originDNS, setSystemDns = true } = await getAppConfig()
-    if (setSystemDns && !originDNS) {
-      await getOriginDNS()
-      await setDNS('1.1.1.1')
-    }
-  } else {
-    if (setPublicDNSTimer) clearTimeout(setPublicDNSTimer)
-    setPublicDNSTimer = setTimeout(() => setPublicDNS(), 5000)
-  }
-}
-
-export async function recoverDNS(): Promise<void> {
-  if (process.platform !== 'darwin') return
-  if (net.isOnline()) {
-    // Also once the switch is off: it may have been turned off while TUN was running
-    const { originDNS } = await getAppConfig()
-    if (originDNS) {
-      await setDNS(originDNS)
-      await patchAppConfig({ originDNS: undefined })
-    }
-  } else {
-    if (recoverDNSTimer) clearTimeout(recoverDNSTimer)
-    recoverDNSTimer = setTimeout(() => recoverDNS(), 5000)
-  }
-}
-
 export async function startNetworkDetection(): Promise<void> {
   const {
     onlyActiveDevice = false,
@@ -1019,7 +945,7 @@ export async function startNetworkDetection(): Promise<void> {
 
   networkDetectionTimer = setInterval(async () => {
     if (isAnyNetworkInterfaceUp(extendedBypass) && net.isOnline()) {
-      if ((networkDownHandled && !child) || (child && child.killed)) {
+      if (networkDownHandled && !child) {
         const promises = await startCore()
         await Promise.all(promises)
         if (writeSysProxy) triggerSysProxy(true, onlyActiveDevice)

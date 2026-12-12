@@ -211,21 +211,10 @@ const PortsSection: React.FC = () => {
     }
   }
 
-  const openPanel = (): void => {
-    const controller = externalController.startsWith(':')
-      ? `127.0.0.1${externalController}`
-      : externalController
-    const [host, port] = controller.split(':')
-    if (['zashboard', 'metacubexd'].some((k) => externalUiUrl.includes(k))) {
-      open(`http://${controller}/ui/#/setup?hostname=${host}&port=${port}&secret=${secret}`)
-    } else if (externalUiUrl.includes('Razord')) {
-      open(`http://${controller}/ui/#/proxies?host=${host}&port=${port}&secret=${secret}`)
-    } else if (secret) {
-      open(`http://${controller}/ui/?hostname=${host}&port=${port}&secret=${secret}`)
-    } else {
-      open(`http://${controller}/ui/?hostname=${host}&port=${port}`)
-    }
-  }
+  const panelHost = externalController
+    .replace(/^(?:0\.0\.0\.0)?:/, '127.0.0.1:')
+    .replace(/^\[::\]:/, '[::1]:')
+  const panelUrl = `http://${panelHost}/ui`
 
   const controller = useDraft(
     externalController,
@@ -407,7 +396,7 @@ const PortsSection: React.FC = () => {
                 id="external-ui"
                 label={t('settings.ports.webPanel')}
                 description={t('settings.ports.webPanelHint', {
-                  url: `http://${externalController.replace(/^:/, '127.0.0.1:')}/ui`
+                  url: panelUrl
                 })}
                 checked={externalUi === 'ui'}
                 onChange={(v) => patchAndReload({ 'external-ui': v ? 'ui' : undefined })}
@@ -424,7 +413,7 @@ const PortsSection: React.FC = () => {
                       >
                         {upgradingUi ? <Spinner /> : <RefreshCcw />}
                       </IconAction>
-                      <IconAction label={t('settings.ports.openPanel')} onClick={openPanel}>
+                      <IconAction label={t('settings.ports.openPanel')} onClick={() => open(panelUrl)}>
                         <ExternalLink />
                       </IconAction>
                       <Select

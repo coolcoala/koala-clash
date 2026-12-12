@@ -32,7 +32,12 @@ const Profiles: React.FC = () => {
   } = useProfileConfig()
   const { current, items } = profileConfig || {}
   const itemsArray = items ?? emptyItems
-  const [sortedItems, setSortedItems] = useState(itemsArray)
+  // Only show an optimistic drag order while the original snapshot is still current.
+  const [pendingOrder, setPendingOrder] = useState<{
+    source: ProfileItem[]
+    items: ProfileItem[]
+  } | null>(null)
+  const sortedItems = pendingOrder?.source === itemsArray ? pendingOrder.items : itemsArray
   const [updating, setUpdating] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [fileOver, setFileOver] = useState(false)
@@ -59,9 +64,10 @@ const Profiles: React.FC = () => {
         const newOrder = sortedItems.slice()
         const activeIndex = newOrder.findIndex((item) => item.id === active.id)
         const overIndex = newOrder.findIndex((item) => item.id === over.id)
-        newOrder.splice(activeIndex, 1)
-        newOrder.splice(overIndex, 0, itemsArray[activeIndex])
-        setSortedItems(newOrder)
+        if (activeIndex === -1 || overIndex === -1) return
+        const [moved] = newOrder.splice(activeIndex, 1)
+        newOrder.splice(overIndex, 0, moved)
+        setPendingOrder({ source: itemsArray, items: newOrder })
         await setProfileConfig({ current, items: newOrder })
       }
     }
@@ -132,10 +138,6 @@ const Profiles: React.FC = () => {
       el.removeEventListener('drop', handleDrop)
     }
   }, [handleDragOver, handleDragEnter, handleDragLeave, handleDrop])
-
-  useEffect(() => {
-    setSortedItems(itemsArray)
-  }, [itemsArray])
 
   const handleAddProfile = (): void => {
     const newProfile: ProfileItem = {

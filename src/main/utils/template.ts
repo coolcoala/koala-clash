@@ -14,7 +14,9 @@ export const defaultConfig: AppConfig = {
   sysProxy: { enable: true, mode: 'manual' },
   proxyMode: false,
   disableGPU: false,
-  autoLightweightMode: 'core',
+  autoLightweight: process.platform === 'darwin',
+  autoLightweightMode: process.platform === 'darwin' ? 'status' : 'core',
+  autoLightweightDelay: process.platform === 'darwin' ? 30 : 60,
   mainSwitchMode: 'tun',
   setSystemDns: true
 }

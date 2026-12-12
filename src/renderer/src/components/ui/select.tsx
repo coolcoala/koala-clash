@@ -20,44 +20,31 @@ function Select({
   onOpenChange,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Root>) {
-  const [renderOpen, setRenderOpen] = React.useState(
-    () => openProp ?? defaultOpen ?? false
+  const [phase, setPhase] = React.useState<"open" | "closing" | "closed">(
+    (openProp ?? defaultOpen) ? "open" : "closed"
   )
-  const [isClosing, setIsClosing] = React.useState(false)
-  const isControlled = openProp !== undefined
+  // Keep the portal mounted during its exit, even after a controlled close.
+  if (openProp === true && phase !== "open") setPhase("open")
+  if (openProp === false && phase === "open") setPhase("closing")
 
+  const isClosing = phase === "closing"
   const onCloseAnimationEnd = React.useCallback(() => {
-    setRenderOpen(false)
+    setPhase((current) => current === "closing" ? "closed" : current)
   }, [])
 
   React.useEffect(() => {
-    if (!isControlled) {
-      return
-    }
-
-    if (openProp) {
-      setIsClosing(false)
-      setRenderOpen(true)
-      return
-    }
-
-    if (renderOpen && !isClosing) {
-      setIsClosing(true)
-    }
-  }, [isClosing, isControlled, openProp, renderOpen])
+    if (!isClosing) return
+    // Reduced motion or an interrupted animation can suppress animationend.
+    const timer = setTimeout(onCloseAnimationEnd, 200)
+    return () => clearTimeout(timer)
+  }, [isClosing, onCloseAnimationEnd])
 
   const handleOpenChange = React.useCallback(
     (nextOpen: boolean) => {
-      if (nextOpen) {
-        setIsClosing(false)
-        setRenderOpen(true)
-      } else if (renderOpen && !isClosing) {
-        setIsClosing(true)
-      }
-
+      if (openProp === undefined) setPhase(nextOpen ? "open" : "closing")
       onOpenChange?.(nextOpen)
     },
-    [isClosing, onOpenChange, renderOpen]
+    [onOpenChange, openProp]
   )
 
   const contextValue = React.useMemo<SelectAnimationContextValue>(
@@ -66,14 +53,14 @@ function Select({
   )
 
   return (
-    <SelectAnimationContext.Provider value={contextValue}>
+    <SelectAnimationContext value={contextValue}>
       <SelectPrimitive.Root
         data-slot="select"
-        open={renderOpen}
+        open={phase !== "closed"}
         onOpenChange={handleOpenChange}
         {...props}
       />
-    </SelectAnimationContext.Provider>
+    </SelectAnimationContext>
   )
 }
 
@@ -123,7 +110,7 @@ function SelectContent({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   const { isClosing, onCloseAnimationEnd } =
-    React.useContext(SelectAnimationContext)
+    React.use(SelectAnimationContext)
 
   return (
     <SelectPrimitive.Portal>

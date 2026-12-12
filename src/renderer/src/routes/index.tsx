@@ -2,58 +2,14 @@ import { lazy } from 'react'
 import { Navigate } from 'react-router-dom'
 import Home from '@renderer/pages/home'
 
-// Home is the start page and stays in the main bundle. The other pages are parsed only when
-// needed, so they no longer delay the first window; preloadPages fetches them once the window
-// is idle, so even a first visit does not wait.
-const pageLoaders = {
-  proxies: () => import('@renderer/pages/proxies'),
-  rules: () => import('@renderer/pages/rules'),
-  resources: () => import('@renderer/pages/resources'),
-  logs: () => import('@renderer/pages/logs'),
-  connections: () => import('@renderer/pages/connections'),
-  profiles: () => import('@renderer/pages/profiles'),
-  settings: () => import('@renderer/pages/settings')
-}
-
-const Proxies = lazy(pageLoaders.proxies)
-const Rules = lazy(pageLoaders.rules)
-const Resources = lazy(pageLoaders.resources)
-const Logs = lazy(pageLoaders.logs)
-const Connections = lazy(pageLoaders.connections)
-const Profiles = lazy(pageLoaders.profiles)
-const Settings = lazy(pageLoaders.settings)
-
-// One page per idle period, most visited first, so preloading never blocks input for long.
-// Returns a function that stops it.
-export const preloadPages = (): (() => void) => {
-  const queue = [
-    pageLoaders.proxies,
-    pageLoaders.profiles,
-    pageLoaders.connections,
-    pageLoaders.settings,
-    pageLoaders.logs,
-    pageLoaders.rules,
-    pageLoaders.resources
-  ]
-  let stopped = false
-  let idleId = 0
-  const next = (): void => {
-    const load = queue.shift()
-    if (stopped || !load) return
-    load()
-      .catch(() => {
-        // the page loads again, and reports the error, when it is opened
-      })
-      .finally(() => {
-        if (!stopped) idleId = requestIdleCallback(next)
-      })
-  }
-  idleId = requestIdleCallback(next)
-  return (): void => {
-    stopped = true
-    cancelIdleCallback(idleId)
-  }
-}
+// Hidden windows and users who stay on Home need no other page bundles.
+const Proxies = lazy(() => import('@renderer/pages/proxies'))
+const Rules = lazy(() => import('@renderer/pages/rules'))
+const Resources = lazy(() => import('@renderer/pages/resources'))
+const Logs = lazy(() => import('@renderer/pages/logs'))
+const Connections = lazy(() => import('@renderer/pages/connections'))
+const Profiles = lazy(() => import('@renderer/pages/profiles'))
+const Settings = lazy(() => import('@renderer/pages/settings'))
 
 const routes = [
   // the core, system proxy and TUN pages became sections of the settings page

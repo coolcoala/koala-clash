@@ -88,15 +88,15 @@ const RulePanel: React.FC<Props> = ({ rule, targets, ruleSets, scope, onSubmit, 
   const formId = useId()
   const valueId = useId()
   const editing = !!rule
-  const [value, setValue] = useState<RuleFields>({
+  const [value, setValue] = useState<RuleFields>(() => ({
     type: rule?.type ?? 'DOMAIN-SUFFIX',
     payload: rule?.payload ?? '',
     proxy: rule?.proxy ?? targets.find((p) => ruleTarget(p) === 'proxy') ?? 'DIRECT',
     params: rule?.params ?? []
-  })
+  }))
   const [place, setPlace] = useState<RulePlace>('start')
   // the group to go back to after «Напрямую» or «Блокировать» was tried
-  const [group, setGroup] = useState(
+  const [group, setGroup] = useState(() =>
     rule && ruleTarget(rule.proxy) === 'proxy'
       ? rule.proxy
       : targets.find((p) => ruleTarget(p) === 'proxy')
