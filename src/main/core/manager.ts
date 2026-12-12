@@ -125,6 +125,21 @@ const POST_UP_COMMAND =
     ? `type nul > ${CORE_READY_FILE} 2>nul & exit /b 0`
     : `touch ${CORE_READY_FILE} 2>/dev/null; exit 0`
 
+// mihomo runs its post-up through "cmd.exe", which Go looks up in PATH alone: unlike Windows itself
+// it never falls back to System32, so a PATH without it stops the core. The core gets the system
+// folders instead of the user's PATH, and no lookup in its working directory.
+function coreEnv(): NodeJS.ProcessEnv {
+  if (process.platform !== 'win32') return { PATH: process.env.PATH }
+  const root = process.env.SystemRoot || process.env.windir || 'C:\\Windows'
+  const system = path.join(root, 'System32')
+  return {
+    PATH: [system, root, path.join(system, 'Wbem')].join(';'),
+    SystemRoot: root,
+    ComSpec: path.join(system, 'cmd.exe'),
+    NoDefaultCurrentDirectoryInExePath: '1'
+  }
+}
+
 // Settles once the core being started has complete groups, or its start failed
 let groupsReady: Promise<void> = Promise.resolve()
 let groupsPending = false
@@ -256,9 +271,6 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   if (!detached) {
     await rm(readyFile, { force: true })
   }
-  const env = {
-    PATH: process.env.PATH
-  }
   const launched = spawn(
     corePath,
     [
@@ -274,7 +286,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
       cwd: workDir,
       detached: detached,
       stdio: detached ? 'ignore' : undefined,
-      env: env
+      env: coreEnv()
     }
   )
   const local: LocalCore = { process: launched, startup: coreStarting }
@@ -823,11 +835,10 @@ export async function testConfigFile(configPath: string, testCorePath?: string):
   const { core = 'mihomo' } = await getAppConfig()
   const corePath = testCorePath ?? mihomoCorePath(core)
   const execFilePromise = promisify(execFile)
-  const env = {
-    PATH: process.env.PATH
-  }
   try {
-    await execFilePromise(corePath, ['-t', '-f', configPath, '-d', mihomoTestDir()], { env })
+    await execFilePromise(corePath, ['-t', '-f', configPath, '-d', mihomoTestDir()], {
+      env: coreEnv()
+    })
   } catch (error) {
     // The promisified execFile attaches stdout even when the binary never ran
     if (isSpawnFailure(error)) {
