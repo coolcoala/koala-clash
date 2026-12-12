@@ -1,3 +1,7 @@
+## 1.7.4
+
+- bugfixes
+
 ## 1.7.3
 
 - Updated the bundled Mihomo core to v1.19.35 with fixes for IPv6 in TUN mode and DNS lookups during connection resets.

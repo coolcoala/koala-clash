@@ -4,64 +4,12 @@ import { Select as SelectPrimitive } from "radix-ui"
 
 import { cn } from "@renderer/lib/utils"
 
-type SelectAnimationContextValue = {
-  isClosing: boolean
-  onCloseAnimationEnd: () => void
-}
-
-const SelectAnimationContext = React.createContext<SelectAnimationContextValue>({
-  isClosing: false,
-  onCloseAnimationEnd: () => {},
-})
-
+// Radix Select keeps the content mounted while its data-state=closed animation plays, so the
+// exit needs no state of its own here
 function Select({
-  open: openProp,
-  defaultOpen,
-  onOpenChange,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Root>) {
-  const [phase, setPhase] = React.useState<"open" | "closing" | "closed">(
-    (openProp ?? defaultOpen) ? "open" : "closed"
-  )
-  // Keep the portal mounted during its exit, even after a controlled close.
-  if (openProp === true && phase !== "open") setPhase("open")
-  if (openProp === false && phase === "open") setPhase("closing")
-
-  const isClosing = phase === "closing"
-  const onCloseAnimationEnd = React.useCallback(() => {
-    setPhase((current) => current === "closing" ? "closed" : current)
-  }, [])
-
-  React.useEffect(() => {
-    if (!isClosing) return
-    // Reduced motion or an interrupted animation can suppress animationend.
-    const timer = setTimeout(onCloseAnimationEnd, 200)
-    return () => clearTimeout(timer)
-  }, [isClosing, onCloseAnimationEnd])
-
-  const handleOpenChange = React.useCallback(
-    (nextOpen: boolean) => {
-      if (openProp === undefined) setPhase(nextOpen ? "open" : "closing")
-      onOpenChange?.(nextOpen)
-    },
-    [onOpenChange, openProp]
-  )
-
-  const contextValue = React.useMemo<SelectAnimationContextValue>(
-    () => ({ isClosing, onCloseAnimationEnd }),
-    [isClosing, onCloseAnimationEnd]
-  )
-
-  return (
-    <SelectAnimationContext value={contextValue}>
-      <SelectPrimitive.Root
-        data-slot="select"
-        open={phase !== "closed"}
-        onOpenChange={handleOpenChange}
-        {...props}
-      />
-    </SelectAnimationContext>
-  )
+  return <SelectPrimitive.Root data-slot="select" {...props} />
 }
 
 function SelectGroup({
@@ -109,19 +57,12 @@ function SelectContent({
   align = "center",
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
-  const { isClosing, onCloseAnimationEnd } =
-    React.use(SelectAnimationContext)
-
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         data-slot="select-content"
-        data-closing={isClosing ? "true" : undefined}
         className={cn(
-          "bg-card/50 backdrop-blur-xl text-foreground data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border border-stroke p-1.5 shadow-lg",
-          isClosing
-            ? "animate-out fade-out-0 zoom-out-95 duration-150 fill-mode-forwards pointer-events-none"
-            : "animate-in duration-150",
+          "bg-card/50 backdrop-blur-xl text-foreground duration-150 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=closed]:pointer-events-none data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 relative z-50 max-h-(--radix-select-content-available-height) min-w-[8rem] origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-2xl border border-stroke p-1.5 shadow-lg",
           position === "popper" &&
             "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
           className
@@ -129,11 +70,6 @@ function SelectContent({
         position={position}
         align={align}
         {...props}
-        onAnimationEnd={(e) => {
-          if (isClosing && e.target === e.currentTarget) {
-            onCloseAnimationEnd()
-          }
-        }}
       >
         <SelectScrollUpButton />
         <SelectPrimitive.Viewport

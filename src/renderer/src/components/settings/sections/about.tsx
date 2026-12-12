@@ -4,16 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import useSWR from 'swr'
 import dayjs from 'dayjs'
-import { useShallow } from 'zustand/react/shallow'
 import { CircleCheck, ExternalLink, GraduationCap, RefreshCw } from 'lucide-react'
 import { Button } from '@renderer/components/ui/button'
 import { Spinner } from '@renderer/components/ui/spinner'
 import ConfirmModal from '@renderer/components/base/base-confirm'
-import UpdaterModal from '@renderer/components/updater/updater-modal'
 import { useUpdaterStore } from '@renderer/store/updater-store'
 import { startTour } from '@renderer/utils/driver'
 import { version } from '@renderer/utils/init'
-import { cancelUpdate, checkUpdate, mihomoVersion, resetAppConfig } from '@renderer/utils/ipc'
+import { checkUpdate, mihomoVersion, resetAppConfig } from '@renderer/utils/ipc'
 import logo from '@renderer/assets/logo.png'
 import { Group, Row, Section } from '../ui'
 
@@ -23,19 +21,15 @@ const AboutSection: React.FC = () => {
   const { data: coreVersion } = useSWR('mihomoVersion', mihomoVersion)
   const [checking, setChecking] = useState(false)
   const [checkedAt, setCheckedAt] = useState<string | null>(null)
-  const [update, setUpdate] = useState<{ version: string; changelog: string } | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
-  const updateStatus = useUpdaterStore(
-    useShallow((s) => ({ downloading: s.downloading, progress: s.progress, error: s.error }))
-  )
-  const resetUpdateStatus = useUpdaterStore((s) => s.reset)
 
   const onCheckUpdate = async (): Promise<void> => {
     setChecking(true)
     try {
       const latest = await checkUpdate()
       if (latest) {
-        setUpdate({ version: latest.version, changelog: latest.changelog })
+        // the banner at the top shows the release, its notes open
+        useUpdaterStore.getState().showUpdate(latest, true)
       } else {
         setCheckedAt(dayjs().format('LT'))
       }
@@ -48,23 +42,6 @@ const AboutSection: React.FC = () => {
 
   return (
     <Section title={t('settings.about.title')}>
-      {update && (
-        <UpdaterModal
-          onClose={() => setUpdate(null)}
-          version={update.version}
-          changelog={update.changelog}
-          updateStatus={updateStatus}
-          onCancel={async () => {
-            try {
-              await cancelUpdate()
-              resetUpdateStatus()
-            } catch {
-              // the download may already be over
-            }
-          }}
-        />
-      )}
-
       <div className="flex flex-col gap-4 rounded-xl border border-stroke bg-card/50 p-5 shadow-sm backdrop-blur-xl">
         <div className="flex items-center gap-4">
           <img src={logo} alt="" className="size-14 shrink-0 rounded-2xl" />

@@ -21,7 +21,6 @@ export default {
     settings: 'Настройки',
     hideSidebar: 'Свернуть',
     toggleSidebar: 'Развернуть',
-    updateAvailable: 'Обновить',
     loading: 'Загрузка…'
   },
 
@@ -828,10 +827,18 @@ export default {
 
   updater: {
     versionReady: 'Версия {{version}} доступна',
-    goToDownload: 'Перейти к загрузке',
-    downloadProgress: 'Прогресс загрузки',
+    whatsNew: 'Что нового',
+    details: 'Подробнее',
+    hide: 'Скрыть',
+    restartHint: 'Koala Clash перезапустится, подключение ненадолго прервётся',
+    openOnGitHub: 'Открыть на GitHub',
+    retry: 'Повторить',
+    downloading: 'Загрузка {{progress}} %',
+    downloadLabel: 'Загрузка обновления',
     cancelDownload: 'Отменить загрузку',
-    updateNow: 'Обновить сейчас'
+    checking: 'Проверка файла…',
+    installing: 'Установка, Koala Clash сейчас перезапустится',
+    failed: 'Не удалось обновить'
   },
 
   proxies: {

@@ -18,6 +18,9 @@ function Dialog({
   )
 
   // Most callers unmount the dialog when notified. Let Radix finish its exit first.
+  // So a close can't be refused in onOpenChange: by then the exit has played and the dialog
+  // comes back. To keep it open, preventDefault in DialogContent's onEscapeKeyDown and
+  // onInteractOutside.
   const finishClose = React.useEffectEvent(() => {
     setPhase('closed')
     onOpenChange?.(false)

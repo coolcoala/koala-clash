@@ -45,18 +45,18 @@ const EditFileModal: React.FC<Props> = (props) => {
   const [sideBySide, setSideBySide] = useState(false)
   const [isConfirmOpen, setIsConfirmOpen] = useState(false)
   const dialogCloseRef = useRef<HTMLButtonElement>(null)
-  const forceCloseRef = useRef(false)
 
   const isModified = currData !== originalData
 
   const closeWithAnimation = (): void => {
     dialogCloseRef.current?.click()
   }
-
-  const discardAndClose = (): void => {
-    forceCloseRef.current = true
-    setIsConfirmOpen(false)
-    closeWithAnimation()
+  // Unsaved edits stop Escape and clicks outside here. Refused in onOpenChange, the close would
+  // come after the exit animation and the editor would pop back
+  const blockIfModified = (e: Event): void => {
+    if (!isModified) return
+    e.preventDefault()
+    setIsConfirmOpen(true)
   }
 
   const getContent = useCallback(async (signal?: AbortSignal): Promise<void> => {
@@ -85,20 +85,7 @@ const EditFileModal: React.FC<Props> = (props) => {
     <Dialog
       open={true}
       onOpenChange={(open) => {
-        if (!open) {
-          if (forceCloseRef.current) {
-            forceCloseRef.current = false
-            onClose()
-            return
-          }
-
-          if (isModified) {
-            setIsConfirmOpen(true)
-            return
-          }
-
-          onClose()
-        }
+        if (!open) onClose()
       }}
     >
       {isConfirmOpen && (
@@ -108,7 +95,8 @@ const EditFileModal: React.FC<Props> = (props) => {
           confirmText={t('profile.discardChanges')}
           cancelText={t('profile.keepEditing')}
           onChange={setIsConfirmOpen}
-          onConfirm={discardAndClose}
+          // the confirm closes itself, fading out together with the editor
+          onConfirm={closeWithAnimation}
         />
       )}
       {isResetConfirmOpen && (
@@ -133,6 +121,8 @@ const EditFileModal: React.FC<Props> = (props) => {
       <DialogContent
         className="h-[calc(100%-111px)] w-[calc(100%-100px)] max-w-none sm:max-w-none flex flex-col"
         showCloseButton={false}
+        onEscapeKeyDown={blockIfModified}
+        onInteractOutside={blockIfModified}
       >
         <DialogHeader className="app-drag pb-0">
           <DialogTitle>{t('profile.editSubscription')}</DialogTitle>
@@ -188,7 +178,6 @@ const EditFileModal: React.FC<Props> = (props) => {
                   setIsConfirmOpen(true)
                   return
                 }
-                forceCloseRef.current = true
                 closeWithAnimation()
               }}
             >
@@ -207,7 +196,6 @@ const EditFileModal: React.FC<Props> = (props) => {
                   return
                 }
                 setOriginalData(currData)
-                forceCloseRef.current = true
                 closeWithAnimation()
               }}
             >

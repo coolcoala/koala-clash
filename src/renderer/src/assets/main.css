@@ -493,38 +493,14 @@
   }
 }
 
-@keyframes update-banner-enter {
+/* The sheen over the update download bar: half as wide as the bar, from its left edge out past
+   its right one */
+@keyframes update-sheen {
   from {
-    opacity: 0;
-    transform: translateY(-12px);
+    transform: translateX(-100%);
   }
   to {
-    opacity: 1;
-  }
-}
-
-@keyframes update-banner-exit {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-12px);
-  }
-}
-
-.animate-update-banner-enter {
-  animation: update-banner-enter 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-update-banner-exit {
-  animation: update-banner-exit 0.2s ease-in forwards;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-update-banner-enter,
-  .animate-update-banner-exit {
-    animation: none;
+    transform: translateX(200%);
   }
 }
 

@@ -49,15 +49,20 @@ const App: React.FC = () => {
   const mapBg =
     resolvedTheme === 'dark' ? (isHome ? mapDark : mapDarkSoft) : isHome ? mapLight : mapLightSoft
   const page = useRoutes(routes)
-  const { data: latest } = useSWR(
+  useSWR(
     autoCheckUpdate ? ['checkUpdate'] : undefined,
     autoCheckUpdate ? checkUpdate : (): undefined => {},
     {
       refreshInterval: 1000 * 60 * 10,
       // A network request; the interval above is often enough, every window focus is not
-      revalidateOnFocus: false
+      revalidateOnFocus: false,
+      // The check in Settings finds releases too, so the banner reads the store
+      onSuccess: (found) => {
+        if (found) useUpdaterStore.getState().showUpdate(found)
+      }
     }
   )
+  const latestUpdate = useUpdaterStore((s) => s.latest)
 
   useEffect(() => {
     const detachConnections = attachConnectionsStore()
@@ -261,7 +266,7 @@ const App: React.FC = () => {
         </div>
       )}
       <AppSidebar />
-      {latest?.version && <UpdateBanner latest={latest} />}
+      {latestUpdate && <UpdateBanner latest={latestUpdate} />}
       <div className="relative z-10 main grow h-full overflow-y-auto">
         <Suspense fallback={null}>{page}</Suspense>
       </div>
