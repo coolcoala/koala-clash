@@ -66,8 +66,6 @@ export function mihomoIpcPath(): string {
 // match the bundled release (scripts/prepare.mjs) and are repeated in the installer scripts:
 // build/nsis/installer.nsh, build/pkg-scripts, build/linux.
 const SERVICE_BINARY = 'koala-clash-service'
-// As registered with the system's service manager
-export const SERVICE_NAME = 'KoalaClashService'
 
 export function serviceIpcPath(): string {
   if (process.platform === 'win32') {

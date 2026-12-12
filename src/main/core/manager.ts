@@ -59,6 +59,7 @@ import {
 } from '../service/api'
 import { serviceStatus } from '../service/manager'
 import { t } from '../utils/i18n'
+import { isOsascriptCancelled, isPkexecDismissed } from '../utils/elevation'
 import { RotatingLog } from '../utils/logs'
 import { CoreError, getCoreState, reportCoreError, setCoreStatus } from './status'
 import { downloadAlphaCore } from './alphaCore'
@@ -85,18 +86,9 @@ class UserCancelledError extends Error {
   }
 }
 
-function isUserCancelledError(error: unknown): boolean {
-  if (error instanceof UserCancelledError) {
-    return true
-  }
-  const errorMsg = error instanceof Error ? error.message : String(error)
-  return (
-    errorMsg.includes(t('tray.userCancelledCheck')) ||
-    errorMsg.includes('User canceled') ||
-    errorMsg.includes('(-128)') ||
-    errorMsg.includes('user cancelled') ||
-    errorMsg.includes('dismissed')
-  )
+// The password prompt of osascript on macOS or pkexec on Linux was dismissed
+function isPromptDismissed(error: unknown): boolean {
+  return process.platform === 'darwin' ? isOsascriptCancelled(error) : isPkexecDismissed(error)
 }
 
 let networkDetectionTimer: NodeJS.Timeout | null = null
@@ -878,7 +870,7 @@ export async function manualGrantCorePermition(
         ])
       }
     } catch (error) {
-      if (isUserCancelledError(error)) {
+      if (isPromptDismissed(error)) {
         throw new UserCancelledError()
       }
       throw error
@@ -926,7 +918,7 @@ export async function revokeCorePermission(cores?: ('mihomo' | 'mihomo-alpha')[]
         await execFilePromise('pkexec', ['bash', '-c', `chmod a-s "${corePath}"`])
       }
     } catch (error) {
-      if (isUserCancelledError(error)) {
+      if (isPromptDismissed(error)) {
         throw new UserCancelledError()
       }
       throw error

@@ -16,7 +16,6 @@ type LocaleTranslations = {
 const enUS: LocaleTranslations = {
   tray: {
     userCancelled: 'User cancelled operation',
-    userCancelledCheck: 'User cancelled',
     coreStartError: "The core couldn't start",
     showWindow: 'Show window',
     enable: 'Connect',
@@ -100,7 +99,6 @@ const enUS: LocaleTranslations = {
     keyManagerNotInitialized: 'Key manager not initialized',
     keyManagerNotInitializedHint: 'Key manager not initialized; call initKeyManager first',
     userCancelled: 'User cancelled operation',
-    userCancelledCheck: 'User cancelled',
     serviceInitFailed: "Couldn't initialize the service: {{error}}",
     serviceInstallFailed: "Couldn't install the service: {{error}}",
     servicePortable: "The portable version can't use the service",
@@ -145,7 +143,6 @@ const enUS: LocaleTranslations = {
 const ruRU: LocaleTranslations = {
   tray: {
     userCancelled: 'Операция отменена пользователем',
-    userCancelledCheck: 'Отменено пользователем',
     coreStartError: 'Не удалось запустить ядро',
     showWindow: 'Показать окно',
     enable: 'Подключиться',
@@ -230,7 +227,6 @@ const ruRU: LocaleTranslations = {
     keyManagerNotInitializedHint:
       'Менеджер ключей не инициализирован, сначала вызовите initKeyManager',
     userCancelled: 'Операция отменена пользователем',
-    userCancelledCheck: 'Отменено пользователем',
     serviceInitFailed: 'Не удалось инициализировать службу: {{error}}',
     serviceInstallFailed: 'Не удалось установить службу: {{error}}',
     servicePortable: 'Портативная версия не может работать через службу',

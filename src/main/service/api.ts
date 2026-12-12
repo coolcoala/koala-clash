@@ -9,12 +9,23 @@ let serviceAxios: AxiosInstance | null = null
 let keyManager: KeyManager | null = null
 
 export class ServiceAPIError extends Error {
+  // Set only when the service answered
   status?: number
+  // Set only when it did not: the system code of the socket or pipe (ENOENT, EACCES, ...), or
+  // ECONNABORTED for a timeout
+  code?: string
+  // The service's own code from the response; it sends one only for authentication failures
+  reason?: string
 
-  constructor(message: string, status?: number) {
-    super(message)
+  constructor(
+    message: string,
+    details: { status?: number; code?: string; reason?: string; cause?: unknown } = {}
+  ) {
+    super(message, { cause: details.cause })
     this.name = 'ServiceAPIError'
-    this.status = status
+    this.status = details.status
+    this.code = details.code
+    this.reason = details.reason
   }
 }
 
@@ -68,11 +79,18 @@ export function createServiceWebSocket(pathWithQuery: string): WebSocket {
   })
 }
 
-function toServiceError(error: unknown): unknown {
+export function toServiceError(error: unknown): unknown {
   if (!axios.isAxiosError(error)) return error
-  const data = error.response?.data as { message?: unknown; error?: unknown } | undefined
+  const data = error.response?.data as
+    { message?: unknown; error?: unknown; code?: unknown } | undefined
   const message = data && (data.message || data.error)
-  return new ServiceAPIError(message ? String(message) : error.message, error.response?.status)
+  return new ServiceAPIError(message ? String(message) : error.message, {
+    status: error.response?.status,
+    // With a response, axios puts its own ERR_BAD_REQUEST/ERR_BAD_RESPONSE here
+    code: error.response ? undefined : error.code,
+    reason: typeof data?.code === 'string' ? data.code : undefined,
+    cause: error
+  })
 }
 
 export const initServiceAPI = (km: KeyManager): void => {
@@ -98,28 +116,58 @@ export const getKeyManager = (): KeyManager => {
   return keyManager
 }
 
-// The service is not there: not installed, stopped, or still starting
+// EBUSY: every instance of the Windows pipe is taken for the moment
+const CONNECTION_CODES = new Set([
+  'ENOENT',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  'ECONNABORTED',
+  'EBUSY'
+])
+// EPERM is what libuv reports for a Windows pipe that denies access
+const ACCESS_DENIED_CODES = new Set(['EACCES', 'EPERM'])
+const AUTH_REASONS = new Set([
+  'auth_not_initialized',
+  'auth_caller_not_bound',
+  'auth_invalid',
+  'auth_replayed'
+])
+
+// The code of a request that got no answer. Also for errors that bypassed the interceptor: a raw
+// AxiosError or a Node system error.
+function transportCode(error: unknown): string | undefined {
+  if (error instanceof ServiceAPIError) return error.status === undefined ? error.code : undefined
+  if (axios.isAxiosError(error)) return error.response ? undefined : error.code
+  const code = (error as { code?: unknown } | null | undefined)?.code
+  return typeof code === 'string' ? code : undefined
+}
+
+// The service is not there: not installed, stopped, still starting, or not answering
 export function isServiceConnectionError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return [
-    'ECONNREFUSED',
-    'ECONNRESET',
-    'ENOENT',
-    'EPIPE',
-    'ETIMEDOUT',
-    'socket hang up',
-    'connect ',
-    'no such file'
-  ].some((fragment) => message.toLowerCase().includes(fragment.toLowerCase()))
+  const code = transportCode(error)
+  return code !== undefined && CONNECTION_CODES.has(code)
 }
 
-// Not initialised, bound to another user, or signed with a key it does not know
+// The service is there, but its pipe or socket admits only the user it was initialised for
+export function isServiceAccessDeniedError(error: unknown): boolean {
+  const code = transportCode(error)
+  return code !== undefined && ACCESS_DENIED_CODES.has(code)
+}
+
+// Not initialised, bound to another user, or the signature is wrong, stale or replayed
 export function isServiceAuthError(error: unknown): boolean {
-  return error instanceof ServiceAPIError && [401, 403, 409, 503].includes(error.status ?? 0)
+  return error instanceof ServiceAPIError && AUTH_REASONS.has(error.reason ?? '')
 }
 
+// The service cannot serve this app or user, so the caller does the work itself or skips it
 export function isServiceUnavailableError(error: unknown): boolean {
-  return isServiceConnectionError(error) || isServiceAuthError(error)
+  return (
+    isServiceConnectionError(error) ||
+    isServiceAccessDeniedError(error) ||
+    isServiceAuthError(error)
+  )
 }
 
 export const ping = async (): Promise<Record<string, unknown>> => {

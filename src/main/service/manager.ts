@@ -1,8 +1,15 @@
-import { SERVICE_NAME, isPortable, servicePath } from '../utils/dirs'
-import { execWithElevation } from '../utils/elevation'
+import { isPortable, servicePath } from '../utils/dirs'
+import { ElevationCancelledError, execWithElevation } from '../utils/elevation'
 import { t } from '../utils/i18n'
 import { KeyManager } from './key'
-import { initServiceAPI, getServiceAxios, ping, test, isServiceAuthError } from './api'
+import {
+  initServiceAPI,
+  getServiceAxios,
+  ping,
+  test,
+  isServiceAccessDeniedError,
+  isServiceAuthError
+} from './api'
 import { getAppConfig, patchAppConfig } from '../config/app'
 import { decryptString, SecretUnavailableError, type DecryptedString } from '../utils/encrypt'
 import { execFile } from 'child_process'
@@ -74,25 +81,12 @@ export function getPublicKey(): string {
   return getKeyManager().getPublicKey()
 }
 
+// The IPC wrapper and prepareService recognise a dismissed prompt by this name
 class UserCancelledError extends Error {
   constructor(message = t('error.userCancelled')) {
     super(message)
     this.name = 'UserCancelledError'
   }
-}
-
-function isUserCancelledError(error: unknown): boolean {
-  if (error instanceof UserCancelledError) {
-    return true
-  }
-  const errorMsg = error instanceof Error ? error.message : String(error)
-  return (
-    errorMsg.includes(t('error.userCancelledCheck')) ||
-    errorMsg.includes('User canceled') ||
-    errorMsg.includes('(-128)') ||
-    errorMsg.includes('user cancelled') ||
-    errorMsg.includes('dismissed')
-  )
 }
 
 export function exportPublicKey(): string {
@@ -180,7 +174,7 @@ export async function initService(): Promise<void> {
       ...(await authorizedPrincipalArgs())
     ])
   } catch (error) {
-    if (isUserCancelledError(error)) {
+    if (error instanceof ElevationCancelledError) {
       throw new UserCancelledError()
     }
     throw new Error(
@@ -202,7 +196,7 @@ export async function installService(): Promise<void> {
   try {
     await execWithElevation(execPath, ['service', 'install'])
   } catch (error) {
-    if (isUserCancelledError(error)) {
+    if (error instanceof ElevationCancelledError) {
       throw new UserCancelledError()
     }
     throw new Error(
@@ -215,14 +209,10 @@ export async function installService(): Promise<void> {
 }
 
 export async function uninstallService(): Promise<void> {
-  // `service uninstall` stops the service first, and on Windows gives up on one already stopped
-  const stopped = process.platform === 'win32' && (await serviceStatus()) === 'stopped'
-
   try {
-    if (stopped) await execWithElevation('sc.exe', ['delete', SERVICE_NAME])
-    else await execWithElevation(servicePath(), ['service', 'uninstall'])
+    await execWithElevation(servicePath(), ['service', 'uninstall'])
   } catch (error) {
-    if (isUserCancelledError(error)) {
+    if (error instanceof ElevationCancelledError) {
       throw new UserCancelledError()
     }
     throw new Error(
@@ -240,7 +230,7 @@ export async function startService(): Promise<void> {
   try {
     await execWithElevation(execPath, ['service', 'start'])
   } catch (error) {
-    if (isUserCancelledError(error)) {
+    if (error instanceof ElevationCancelledError) {
       throw new UserCancelledError()
     }
     throw new Error(
@@ -258,7 +248,7 @@ export async function stopService(): Promise<void> {
   try {
     await execWithElevation(execPath, ['service', 'stop'])
   } catch (error) {
-    if (isUserCancelledError(error)) {
+    if (error instanceof ElevationCancelledError) {
       throw new UserCancelledError()
     }
     throw new Error(
@@ -276,7 +266,7 @@ export async function restartService(): Promise<void> {
   try {
     await execWithElevation(execPath, ['service', 'restart'])
   } catch (error) {
-    if (isUserCancelledError(error)) {
+    if (error instanceof ElevationCancelledError) {
       throw new UserCancelledError()
     }
     throw new Error(
@@ -308,9 +298,7 @@ export async function serviceStatus(): Promise<
   try {
     await ping()
   } catch (error) {
-    // The pipe or socket is there but restricted to the user the service was initialised for
-    const message = error instanceof Error ? error.message : String(error)
-    if (/EACCES|EPERM|permission denied|access is denied/i.test(message)) {
+    if (isServiceAccessDeniedError(error)) {
       return 'need-init'
     }
     return state === undefined ? 'unknown' : 'stopped'

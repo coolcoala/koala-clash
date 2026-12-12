@@ -89,7 +89,7 @@
 
 !macro customUnInstall
   ; An update keeps the service. Without the app it would point at a missing binary, so removing
-  ; the app removes it. `sc delete` also works for a stopped service, `service uninstall` does not.
+  ; the app removes it.
   ${ifNot} ${isUpdated}
     nsExec::ExecToStack '"$SYSDIR\net.exe" stop ${KOALA_SERVICE_NAME}'
     Pop $R8

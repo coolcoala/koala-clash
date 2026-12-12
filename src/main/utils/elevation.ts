@@ -23,11 +23,35 @@ export async function declineElevation(): Promise<void> {
 // ERROR_CANCELLED: the UAC prompt was dismissed. Its message is localized, the code is not.
 const UAC_CANCELLED = 1223
 
-// What a dismissed prompt is thrown as on Windows; on macOS osascript's message contains it
-const ELEVATION_CANCELLED = 'User canceled'
+// pkexec(1) exits with 126 when the dialog is dismissed, with 127 when authentication fails
+const PKEXEC_DISMISSED = 126
 
-export function isElevationCancelled(error: unknown): boolean {
-  return error instanceof Error && error.message.includes(ELEVATION_CANCELLED)
+// userCanceledErr. osascript exits with 1 on every error and localizes the message; only the
+// error number it prints in parentheses at the end tells a dismissed prompt apart.
+const OSASCRIPT_CANCELLED = -128
+
+// The user dismissed the prompt for administrator rights
+export class ElevationCancelledError extends Error {
+  constructor(cause?: unknown) {
+    super(t('error.userCancelled'), { cause })
+    this.name = 'ElevationCancelledError'
+  }
+}
+
+// A failed execFile carries the exit code as code; one that did not start, a string like ENOENT
+function exitCode(error: unknown): unknown {
+  return (error as { code?: unknown } | null | undefined)?.code
+}
+
+export function isPkexecDismissed(error: unknown): boolean {
+  return exitCode(error) === PKEXEC_DISMISSED
+}
+
+export function isOsascriptCancelled(error: unknown): boolean {
+  const stderr = (error as { stderr?: unknown } | null | undefined)?.stderr
+  if (typeof stderr !== 'string') return false
+  const errorNumber = /\((-?\d+)\)\s*$/.exec(stderr)?.[1]
+  return errorNumber !== undefined && Number(errorNumber) === OSASCRIPT_CANCELLED
 }
 
 let isAdminCached: boolean | null = null
@@ -76,9 +100,7 @@ async function runAsAdministrator(command: string, args: string[], wait: boolean
 }
 
 function windowsElevationError(error: unknown): Error {
-  // Recognised as a dismissed prompt by the callers, as on macOS
-  if ((error as { code?: unknown }).code === UAC_CANCELLED)
-    return new Error(ELEVATION_CANCELLED, { cause: error })
+  if (exitCode(error) === UAC_CANCELLED) return new ElevationCancelledError(error)
   return new Error(
     t('error.windowsElevationFailed', {
       error: error instanceof Error ? error.message : String(error)
@@ -112,6 +134,7 @@ export async function execWithElevation(command: string, args: string[]): Promis
     try {
       await execFilePromise('pkexec', [command, ...args])
     } catch (error) {
+      if (isPkexecDismissed(error)) throw new ElevationCancelledError(error)
       throw new Error(
         t('error.linuxElevationFailed', {
           error: error instanceof Error ? error.message : String(error)
@@ -127,6 +150,7 @@ export async function execWithElevation(command: string, args: string[]): Promis
         `do shell script "${appleScriptQuote(cmd)}" with administrator privileges`
       ])
     } catch (error) {
+      if (isOsascriptCancelled(error)) throw new ElevationCancelledError(error)
       throw new Error(
         t('error.macosElevationFailed', {
           error: error instanceof Error ? error.message : String(error)

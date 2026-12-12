@@ -14,7 +14,7 @@ import { disableSysProxy } from '../sys/sysproxy'
 import { t } from '../utils/i18n'
 import { getAppConfig } from '../config/app'
 import { installAppUpdate } from '../service/api'
-import { isElevationCancelled, startElevated } from '../utils/elevation'
+import { ElevationCancelledError, startElevated } from '../utils/elevation'
 
 let downloadCancelToken: CancelTokenSource | null = null
 
@@ -182,9 +182,10 @@ export async function downloadAndInstallUpdate(version: string): Promise<void> {
     }
   } catch (caught) {
     // A dismissed UAC prompt fails the update like other errors: the dialog shows why and unlocks
-    const e = isElevationCancelled(caught)
-      ? new Error(t('error.updateElevationDeclined'), { cause: caught })
-      : caught
+    const e =
+      caught instanceof ElevationCancelledError
+        ? new Error(t('error.updateElevationDeclined'), { cause: caught })
+        : caught
     await rm(path.join(dataDir(), file), { force: true })
     mainWindow?.setProgressBar(-1)
     if (axios.isCancel(e)) {
