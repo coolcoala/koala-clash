@@ -1,3 +1,14 @@
+## 1.7.2
+
+- Reduced idle CPU and GPU usage on the home screen and improved sorting for large connection lists.
+- Fixed speed readings after pausing and resuming. Closing connections for one process now leaves other processes alone.
+- Improved recovery from failed settings writes, damaged configuration files and renderer crashes.
+- Fixed a race that could restore a deleted subscription after a background refresh.
+- Improved Mihomo shutdown and isolated local controller sockets for different macOS users.
+- Added a lightweight macOS menu for service mode and retained the full tray when background features need it.
+- Bundled Mihomo v1.19.34 with checksum verification.
+- The interface now supports English and Russian. Users who selected Simplified Chinese will see English.
+
 ## 1.7.1
 
 - hotfix
