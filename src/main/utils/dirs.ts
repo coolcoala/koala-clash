@@ -86,13 +86,17 @@ export function downloadedCoreDir(): string {
   return path.join(dataDir(), 'sidecar')
 }
 
+// A core the app ships with
+export function bundledCorePath(core: AppConfig['core']): string {
+  return path.join(mihomoCoreDir(), `${core}${process.platform === 'win32' ? '.exe' : ''}`)
+}
+
 export function mihomoCorePath(core: string): string {
   if (core === 'mihomo' || core === 'mihomo-alpha') {
-    const file = `${core}${process.platform === 'win32' ? '.exe' : ''}`
-    const bundledPath = path.join(mihomoCoreDir(), file)
+    const bundledPath = bundledCorePath(core)
     // Builds ship the alpha core only on opt-in, otherwise the user downloads it
     if (core === 'mihomo-alpha' && !existsSync(bundledPath)) {
-      return path.join(downloadedCoreDir(), file)
+      return path.join(downloadedCoreDir(), path.basename(bundledPath))
     }
     return bundledPath
   }

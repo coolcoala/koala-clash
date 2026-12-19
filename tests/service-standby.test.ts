@@ -18,6 +18,7 @@ vi.mock('../src/main/utils/dirs', () => ({
   dataDir: () => directory,
   logPath: () => join(directory, 'test.log'),
   mihomoCorePath: () => join(directory, 'service-only'),
+  bundledCorePath: () => join(directory, 'service-only'),
   mihomoWorkDir: () => directory
 }))
 vi.mock('../src/main/windowState', () => ({ mainWindow: null }))

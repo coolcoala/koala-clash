@@ -3,7 +3,6 @@ import AdmZip from 'adm-zip'
 import { gunzipSync } from 'zlib'
 import { mkdir, rename, writeFile } from 'fs/promises'
 import path from 'path'
-import { getRuntimeConfig } from './runtimeConfig'
 import { downloadedCoreDir } from '../utils/dirs'
 import { t } from '../utils/i18n'
 
@@ -19,19 +18,19 @@ const ALPHA_ASSETS: Record<string, string> = {
   'linux-arm64': 'mihomo-linux-arm64'
 }
 
-export async function downloadAlphaCore(): Promise<void> {
+// proxyPort is the running core's mixed port to reach GitHub through, 0 to go direct
+export async function downloadAlphaCore(proxyPort: number): Promise<void> {
   const asset = ALPHA_ASSETS[`${process.platform}-${process.arch}`]
   if (!asset) {
     throw new Error(t('error.alphaCoreNotSupported'))
   }
   const isWin = process.platform === 'win32'
-  const { 'mixed-port': mixedPort = 0 } = (await getRuntimeConfig()) ?? {}
   const requestConfig: AxiosRequestConfig = {
-    ...(mixedPort != 0 && {
+    ...(proxyPort != 0 && {
       proxy: {
         protocol: 'http',
         host: '127.0.0.1',
-        port: mixedPort
+        port: proxyPort
       }
     })
   }

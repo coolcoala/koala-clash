@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import useSWR from 'swr'
@@ -17,6 +17,7 @@ import { useAppConfig } from '@renderer/hooks/use-app-config'
 import { useControledMihomoConfig } from '@renderer/hooks/use-controled-mihomo-config'
 import { platform } from '@renderer/utils/init'
 import {
+  alphaFetching,
   checkAutoRun,
   checkCorePermission,
   checkElevateTask,
@@ -31,6 +32,7 @@ import {
   mihomoUpgrade,
   mihomoVersion,
   notDialogQuit,
+  onIpc,
   relaunchApp,
   restartCore,
   revokeCorePermission,
@@ -49,7 +51,7 @@ import {
   useGoToSetting,
   useIntParser
 } from '../ui'
-import { RightsRows, ServiceRow, TaskRow } from './core-rights'
+import { RightsRows, ServiceRow, StateLine, TaskRow } from './core-rights'
 
 const isWin = platform === 'win32'
 const LOG_LEVELS: LogLevel[] = ['silent', 'error', 'warning', 'info', 'debug']
@@ -70,6 +72,17 @@ const CoreSection: React.FC = () => {
 
   const { data: version, mutate: mutateVersion } = useSWR('mihomoVersion', mihomoVersion)
   const { data: cores, mutate: mutateCores } = useSWR('installedCores', installedCores)
+  // After an update the app fetches the selected alpha core on its own, while the stable one runs
+  const { data: fetchingAlpha, mutate: mutateFetching } = useSWR('alphaFetching', alphaFetching)
+  useEffect(
+    () =>
+      onIpc('alphaFetchChanged', () => {
+        mutateFetching()
+        mutateCores()
+        mutateVersion()
+      }),
+    [mutateFetching, mutateCores, mutateVersion]
+  )
   const { data: logLevelInfo, mutate: mutateLogLevel } = useSWR(
     'getEffectiveLogLevel',
     getEffectiveLogLevel
@@ -244,8 +257,17 @@ const CoreSection: React.FC = () => {
           description={
             pendingAlpha
               ? t('settings.core.alphaPending')
-              : version?.version &&
-                t('settings.core.version', { version: version.version.replace(/^v/, '') })
+              : fetchingAlpha
+                ? // The app started it, so it is a state, not a button the user pressed
+                  (
+                    <span role="status">
+                      <StateLine icon={<Spinner className="text-muted-foreground" />}>
+                        {t('settings.core.alphaFetching')}
+                      </StateLine>
+                    </span>
+                  )
+                : version?.version &&
+                  t('settings.core.version', { version: version.version.replace(/^v/, '') })
           }
           control={
             <>
@@ -269,7 +291,7 @@ const CoreSection: React.FC = () => {
                   <SelectItem value="mihomo">{t('settings.core.stable')}</SelectItem>
                   <SelectItem value="mihomo-alpha">
                     {t('settings.core.alpha')}
-                    {!alphaInstalled && (
+                    {!alphaInstalled && !fetchingAlpha && (
                       <span className="text-muted-foreground">
                         · {t('settings.core.notDownloaded')}
                       </span>
@@ -287,7 +309,7 @@ const CoreSection: React.FC = () => {
             <Button
               size="sm"
               variant="outline"
-              disabled={upgrading || pendingAlpha}
+              disabled={upgrading || pendingAlpha || fetchingAlpha}
               aria-busy={upgrading}
               onClick={onUpgrade}
             >

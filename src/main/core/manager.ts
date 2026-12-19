@@ -1,5 +1,6 @@
 import { ChildProcess, execFile, spawn } from 'child_process'
 import {
+  bundledCorePath,
   dataDir,
   hasCorePermission,
   installedCores,
@@ -189,6 +190,54 @@ export function startCore(detached = false): Promise<Promise<void>[]> {
   return starting
 }
 
+// When the service cannot say, the start's own error is the one to report
+async function serviceHasCore(core: ServiceCore): Promise<boolean> {
+  const cores = await getServiceInstalledCores().catch(() => undefined)
+  return !cores || core in cores
+}
+
+// The selected alpha core is gone, so the stable one becomes the choice. The settings then offer
+// the alpha core for download.
+async function chooseStableCore(title: string): Promise<void> {
+  await patchAppConfig({ core: 'mihomo' })
+  mainWindow?.webContents.send('appConfigUpdated')
+  new Notification({ title: t(title), body: t('notification.alphaCoreMissingBody') }).show()
+}
+
+// The service fetching the alpha core it lacks, while the stable one stands in
+let alphaFetch: Promise<void> | null = null
+
+export function isAlphaFetching(): boolean {
+  return alphaFetch !== null
+}
+
+// Through the running stable core. Once fetched, the alpha core replaces it, unless the user chose
+// otherwise meanwhile; when it cannot be fetched, the stable one becomes the choice.
+function fetchAlphaCore(): void {
+  if (alphaFetch) return
+  alphaFetch = (async (): Promise<void> => {
+    try {
+      await updateServiceCore('mihomo-alpha', await updateProxyPort())
+    } catch (error) {
+      await logManager(`Fetching the alpha core failed, ${error}`)
+      if ((await getAppConfig()).core === 'mihomo-alpha') {
+        await chooseStableCore('notification.alphaCoreFetchFailed')
+      }
+      return
+    }
+    await logManager('Fetched the alpha core')
+    if ((await getAppConfig()).core === 'mihomo-alpha' && serviceLaunch?.core === 'mihomo') {
+      await restartCore()
+    }
+  })()
+    .catch((error) => logManager(`Switching to the fetched alpha core failed, ${error}`))
+    .finally(() => {
+      alphaFetch = null
+      mainWindow?.webContents.send('alphaFetchChanged')
+    })
+  mainWindow?.webContents.send('alphaFetchChanged')
+}
+
 async function launchCore(detached = false): Promise<Promise<void>[]> {
   const {
     core: selected,
@@ -211,7 +260,7 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     // Older configs may name the removed system core or an alpha core this build left out
     if (core !== 'mihomo' && !installedCores().includes(core)) {
       if (!wantService) {
-        await patchAppConfig({ core: 'mihomo' })
+        await chooseStableCore('notification.alphaCoreMissing')
         return launchCore(detached)
       }
       // The service's alpha core is out of reach until it is back
@@ -227,8 +276,9 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
   const { logLevel } = await generateProfile().catch((e) => {
     throw new CoreError('config-invalid', e)
   })
-  // Checked by a local binary of the core; one only the service has reports errors as it starts
-  const testCorePath = viaService ? mihomoCorePath(core) : corePath
+  // Checked by a local binary of the core; one only the service has reports errors as it starts.
+  // The service runs a bundled core or its own download, never an alpha core the app downloaded.
+  const testCorePath = viaService ? bundledCorePath(core) : corePath
   if (existsSync(testCorePath)) await checkProfile(testCorePath)
   const workDir = diffWorkDir ? mihomoProfileWorkDir(current) : mihomoWorkDir()
   if (viaService && !serviceCore && !child && nativeMenu) {
@@ -256,7 +306,14 @@ async function launchCore(detached = false): Promise<Promise<void>[]> {
     }
   }
   if (viaService) {
-    return launchServiceCore(core, workDir, logLevel)
+    return launchServiceCore(core, workDir, logLevel).catch(async (error) => {
+      if (core === 'mihomo' || (await serviceHasCore(core))) throw error
+      // The alpha core the app downloaded before 1.7.0 is not in the service's directory
+      await logManager('The service has no alpha core, the stable one runs while it is fetched')
+      const started = await launchServiceCore('mihomo', workDir, logLevel)
+      fetchAlphaCore()
+      return started
+    })
   }
   // The post-up command writes it relative to the core's working directory
   const readyFile = path.join(workDir, CORE_READY_FILE)
@@ -752,47 +809,59 @@ export async function restartCore(): Promise<void> {
   await runCore(() => stopCore())
 }
 
-// The core's mixed port, which updates reach GitHub through
+// The core's mixed port, which updates reach GitHub through. Nothing listens on it while no core
+// runs, so they go direct.
 async function updateProxyPort(): Promise<number> {
+  if (getCoreState().status !== 'running') return 0
   return (await getRuntimeConfig())?.['mixed-port'] ?? 0
 }
 
 // With the service, it fetches the core into a directory only it can write to, and the core is
 // restarted on it. Otherwise mihomo replaces its own binary.
 export async function upgradeCore(): Promise<void> {
-  if (!serviceCore) {
+  const { core = 'mihomo', corePermissionMode = 'elevated' } = await getAppConfig()
+  // By the mode, not by a running core: the service also fetches a core it could not start
+  const result =
+    serviceCore || corePermissionMode === 'service'
+      ? await updateServiceCore(core, await updateProxyPort()).catch((error) => {
+          // A core running without the service replaces its own binary
+          if (serviceCore || !isServiceUnavailableError(error)) throw error
+          return undefined
+        })
+      : undefined
+  if (!result) {
     await mihomoUpgrade()
     return
   }
-  const { core = 'mihomo' } = await getAppConfig()
-  const { updated } = await updateServiceCore(core, await updateProxyPort())
-  if (!updated) throw new Error('already using latest version')
+  if (!result.updated) throw new Error('already using latest version')
   await restartCore()
 }
 
 // Into the service's directory when the core runs with it, else into the app's data directory
 export async function downloadAlpha(): Promise<void> {
   const { corePermissionMode = 'elevated' } = await getAppConfig()
+  const proxyPort = await updateProxyPort()
   if (corePermissionMode === 'service') {
     try {
-      await updateServiceCore('mihomo-alpha', await updateProxyPort())
+      await updateServiceCore('mihomo-alpha', proxyPort)
       return
     } catch (error) {
       if (!isServiceUnavailableError(error)) throw error
     }
   }
-  await downloadAlphaCore()
+  await downloadAlphaCore(proxyPort)
 }
 
-// Those the app has, and with the service also those it downloaded itself
+// With the service, those it can run, which never include an alpha core the app downloaded for
+// itself. Without it, those the app has.
 export async function listInstalledCores(): Promise<AppConfig['core'][]> {
   const local = installedCores()
   const { corePermissionMode = 'elevated' } = await getAppConfig()
   if (corePermissionMode !== 'service') return local
-  const remote = await getServiceInstalledCores().catch(() => ({}))
-  return (['mihomo', 'mihomo-alpha'] as const).filter(
-    (core) => local.includes(core) || core in remote
-  )
+  // An unreachable service leaves the core to the app, which runs its own
+  const remote = await getServiceInstalledCores().catch(() => undefined)
+  if (!remote) return local
+  return (['mihomo', 'mihomo-alpha'] as const).filter((core) => core in remote)
 }
 
 export async function keepCoreAlive(): Promise<void> {
@@ -825,7 +894,8 @@ async function checkProfile(corePath?: string): Promise<void> {
 // Throws a 'config-invalid' CoreError with mihomo's reasons when it rejects the config
 export async function testConfigFile(configPath: string, testCorePath?: string): Promise<void> {
   const { core = 'mihomo' } = await getAppConfig()
-  const corePath = testCorePath ?? mihomoCorePath(core)
+  // A core the service runs is never an alpha core the app downloaded, which may be older
+  const corePath = testCorePath ?? (serviceCore ? bundledCorePath(core) : mihomoCorePath(core))
   const execFilePromise = promisify(execFile)
   try {
     await execFilePromise(corePath, ['-t', '-f', configPath, '-d', mihomoTestDir()], {

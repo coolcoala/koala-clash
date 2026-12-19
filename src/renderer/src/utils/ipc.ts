@@ -358,6 +358,11 @@ export async function downloadAlphaCore(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('downloadAlphaCore'))
 }
 
+// The app fetches the selected alpha core on its own while the stable one runs
+export async function alphaFetching(): Promise<boolean> {
+  return await window.electron.ipcRenderer.invoke('alphaFetching')
+}
+
 export async function getFilePath(ext: string[]): Promise<string[] | undefined> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('getFilePath', ext))
 }

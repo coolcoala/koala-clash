@@ -83,7 +83,10 @@ const enUS: LocaleTranslations = {
     sysProxyRestoreFailed: "Couldn't restore the system proxy",
     switchedToRuleMode: 'Mode: Rule',
     switchedToGlobalMode: 'Mode: Global',
-    profileImportSuccess: 'Subscription added'
+    profileImportSuccess: 'Subscription added',
+    alphaCoreMissing: 'Alpha build not found',
+    alphaCoreFetchFailed: "Couldn't download the alpha build",
+    alphaCoreMissingBody: 'The stable build is running. Download the alpha again in the Core section'
   },
   dialog: {
     appInitFailed: "Koala Clash couldn't start",
@@ -210,7 +213,10 @@ const ruRU: LocaleTranslations = {
     sysProxyRestoreFailed: 'Не удалось вернуть системный прокси',
     switchedToRuleMode: 'Режим: по правилам',
     switchedToGlobalMode: 'Режим: глобальный',
-    profileImportSuccess: 'Подписка добавлена'
+    profileImportSuccess: 'Подписка добавлена',
+    alphaCoreMissing: 'Альфа-сборка не найдена',
+    alphaCoreFetchFailed: 'Не удалось скачать альфа-сборку',
+    alphaCoreMissingBody: 'Работает стабильная сборка. Скачайте альфу заново в разделе «Ядро»'
   },
   dialog: {
     appInitFailed: 'Не удалось запустить Koala Clash',

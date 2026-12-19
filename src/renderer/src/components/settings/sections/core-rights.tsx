@@ -48,7 +48,10 @@ export type ServiceStatus = Awaited<ReturnType<typeof serviceStatus>>
 type Build = 'mihomo' | 'mihomo-alpha'
 
 // The state as the row's second line: the icon carries the tone, the words carry the meaning
-function StateLine(props: { icon: React.ReactNode; children: React.ReactNode }): React.JSX.Element {
+export function StateLine(props: {
+  icon: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
   return (
     <span className="flex items-start gap-1.5">
       <span aria-hidden className="flex h-[18px] shrink-0 items-center [&_svg]:size-3.5">

@@ -59,6 +59,7 @@ import {
   checkCorePermission,
   upgradeCore,
   downloadAlpha,
+  isAlphaFetching,
   listInstalledCores
 } from '../core/manager'
 import { getCoreState } from '../core/status'
@@ -239,6 +240,7 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('stopService', () => ipcErrorWrapper(stopService)())
   ipcMain.handle('installedCores', ipcErrorWrapper(listInstalledCores))
   ipcMain.handle('downloadAlphaCore', () => ipcErrorWrapper(downloadAlpha)())
+  ipcMain.handle('alphaFetching', () => isAlphaFetching())
   ipcMain.handle('getFilePath', (_e, ext) => getFilePath(ext))
   ipcMain.handle('readTextFile', (_e, filePath) => ipcErrorWrapper(readTextFile)(filePath))
   ipcMain.handle('getRuntimeConfigStr', ipcErrorWrapper(getRuntimeConfigStr))
