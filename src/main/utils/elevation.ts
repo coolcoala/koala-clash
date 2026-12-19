@@ -1,4 +1,5 @@
 import { execFile } from 'child_process'
+import path from 'path'
 import { promisify } from 'util'
 import { patchAppConfig } from '../config/app'
 import { t } from './i18n'
@@ -54,19 +55,29 @@ export function isOsascriptCancelled(error: unknown): boolean {
   return errorNumber !== undefined && Number(errorNumber) === OSASCRIPT_CANCELLED
 }
 
+// Mandatory labels of an elevated token (High) and of SYSTEM. `net session` failed elevated too
+// once the Server service was disabled. The Administrators group is in a filtered token as well,
+// deny-only, and whoami names that attribute in the system's language; SIDs are the same in all.
+const ELEVATED_LABELS = ['S-1-16-12288', 'S-1-16-16384']
+
 let isAdminCached: boolean | null = null
 
+// Windows only: whether this process has an elevated token
 export async function isRunningAsAdmin(): Promise<boolean> {
   if (isAdminCached !== null) {
     return isAdminCached
   }
 
   try {
-    await execFilePromise('net', ['session'], { timeout: 2000 })
-    isAdminCached = true
-    return true
+    const { stdout } = await execFilePromise(
+      path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'whoami.exe'),
+      ['/groups', '/fo', 'csv', '/nh'],
+      { timeout: 10000, windowsHide: true }
+    )
+    isAdminCached = ELEVATED_LABELS.some((label) => stdout.includes(`"${label}"`))
+    return isAdminCached
   } catch {
-    isAdminCached = false
+    // Not cached: a check that did not run says nothing about this process
     return false
   }
 }
