@@ -11,7 +11,7 @@ export const PORT_KEYS: readonly MihomoPortKey[] = [
   'mixed-port'
 ]
 
-function isPort(value: unknown): value is number {
+export function isPort(value: unknown): value is number {
   return Number.isInteger(value) && (value as number) > 0 && (value as number) <= 65535
 }
 

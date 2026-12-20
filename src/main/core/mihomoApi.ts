@@ -395,6 +395,13 @@ export const mihomoApplyLogLevel = async (): Promise<void> => {
   }
 }
 
+// The system proxy mode only opens and closes the ports, so it needs no hot reload either. A failure
+// reaches the caller: the system proxy must not point at a port the core did not open
+export const mihomoApplyPorts = async (): Promise<void> => {
+  const { ports } = await generateProfile()
+  await patchMihomoConfig(ports)
+}
+
 export const startMihomoTraffic = async (): Promise<void> => {
   stopMihomoTraffic()
   trafficRetry = 10

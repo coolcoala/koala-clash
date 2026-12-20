@@ -13,7 +13,7 @@ import pngIconOff from '../../../resources/icon_off.png?asset'
 import macIconOn from '../../../resources/icon_on_mac.png?asset'
 import macIconOff from '../../../resources/icon_off_mac.png?asset'
 import {
-  mihomoHotReloadConfig,
+  mihomoApplyPorts,
   mihomoChangeProxy,
   mihomoCloseAllConnections,
   mihomoGroups,
@@ -230,13 +230,13 @@ async function toggleConnection(): Promise<void> {
   try {
     if (!tunEnabled && !proxyMode) {
       if (mainSwitchMode === 'tun') {
+        // The same patch opens the ports, the core needs no reload
         await patchControledMihomoConfig({ tun: { enable: true } })
-        await mihomoHotReloadConfig()
       } else {
         // A manual system proxy points at the mixed port: with that port closed there is nothing to turn on
         if (writeSysProxy && sysProxyMode === 'manual' && mixedPort === 0) return
         await patchAppConfig({ proxyMode: true })
-        await mihomoHotReloadConfig()
+        await mihomoApplyPorts()
         if (writeSysProxy) await triggerSysProxy(true, onlyActiveDevice)
       }
     } else {
@@ -244,8 +244,8 @@ async function toggleConnection(): Promise<void> {
       if (proxyMode) {
         if (writeSysProxy) await triggerSysProxy(false, onlyActiveDevice)
         await patchAppConfig({ proxyMode: false })
+        await mihomoApplyPorts()
       }
-      await mihomoHotReloadConfig()
     }
     mainWindow?.webContents.send('appConfigUpdated')
     mainWindow?.webContents.send('controledMihomoConfigUpdated')

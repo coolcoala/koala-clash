@@ -11,7 +11,7 @@ import { useMixedPort } from '@renderer/hooks/use-mixed-port'
 import { useProfileConfig } from '@renderer/hooks/use-profile-config'
 import { platform } from '@renderer/utils/init'
 import {
-  mihomoHotReloadConfig,
+  mihomoApplyPorts,
   openUWPTool,
   restartCore,
   setupFirewall,
@@ -117,12 +117,12 @@ const ConnectionSection: React.FC = () => {
     try {
       if (enable) {
         await patchAppConfig({ proxyMode: true })
-        await mihomoHotReloadConfig()
+        await mihomoApplyPorts()
         if (sysProxy.enable) await triggerSysProxy(true, onlyActiveDevice)
       } else {
         if (sysProxy.enable) await triggerSysProxy(false, onlyActiveDevice)
         await patchAppConfig({ proxyMode: false })
-        await mihomoHotReloadConfig()
+        await mihomoApplyPorts()
       }
       await refreshTray()
     } catch (e) {

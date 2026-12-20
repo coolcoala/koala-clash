@@ -127,6 +127,10 @@ export async function mihomoApplyLogLevel(): Promise<void> {
   return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('mihomoApplyLogLevel'))
 }
 
+export async function mihomoApplyPorts(): Promise<void> {
+  return ipcErrorWrapper(await window.electron.ipcRenderer.invoke('mihomoApplyPorts'))
+}
+
 export async function mihomoProxyDelay(
   proxy: string,
   url?: string,

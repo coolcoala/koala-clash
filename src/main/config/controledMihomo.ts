@@ -3,6 +3,7 @@ import { writeFile } from 'fs/promises'
 import { stringifyYaml } from '../utils/yaml'
 import { generateProfile } from '../core/factory'
 import { getControledMihomoConfig } from './mihomoStore'
+import { PORT_KEYS } from './ports'
 import { setPublicDNS, recoverDNS } from '../sys/dns'
 import { patchMihomoConfig, applyLogLevel } from '../core/mihomoApi'
 import { deepMerge } from '../utils/merge'
@@ -43,7 +44,7 @@ export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): 
   const previousTunEnabled = controledMihomoConfig.tun?.enable ?? false
   const patchToMerge = JSON.parse(JSON.stringify(patch)) as Partial<MihomoConfig>
   deepMerge(controledMihomoConfig, patchToMerge)
-  const { logLevel } = await generateProfile()
+  const { logLevel, ports } = await generateProfile()
   await writeFile(controledMihomoConfigPath(), stringifyYaml(controledMihomoConfig), 'utf-8')
 
   const currentTunEnabled = controledMihomoConfig.tun?.enable ?? false
@@ -57,7 +58,11 @@ export async function patchControledMihomoConfig(patch: Partial<MihomoConfig>): 
 
   try {
     const { 'log-level': patchedLogLevel, ...rest } = patch as Partial<ControllerConfigs>
-    if (Object.keys(rest).length) await patchMihomoConfig(rest)
+    // The ports are open only while TUN or the system proxy is on. A patch that switches TUN or
+    // sets a port carries the ones just written to the config, so the core needs no full reload,
+    // which would also reset the fake-ip pool
+    const setsPorts = 'tun' in rest || PORT_KEYS.some((key) => key in rest)
+    if (Object.keys(rest).length) await patchMihomoConfig(setsPorts ? { ...rest, ...ports } : rest)
     if (patchedLogLevel !== undefined) await applyLogLevel(logLevel)
   } catch {
     // running core may not be ready; changes will apply on next restart/reload

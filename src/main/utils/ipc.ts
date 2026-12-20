@@ -17,6 +17,7 @@ import {
   mihomoUpgradeGeo,
   mihomoHotReloadConfig,
   mihomoApplyLogLevel,
+  mihomoApplyPorts,
   mihomoVersion,
   mihomoConfig,
   patchMihomoConfig,
@@ -174,6 +175,7 @@ export function registerIpcMainHandlers(): void {
   ipcMain.handle('mihomoUpgrade', ipcErrorWrapper(upgradeCore))
   ipcMain.handle('mihomoHotReloadConfig', ipcErrorWrapper(mihomoHotReloadConfig))
   ipcMain.handle('mihomoApplyLogLevel', ipcErrorWrapper(mihomoApplyLogLevel))
+  ipcMain.handle('mihomoApplyPorts', ipcErrorWrapper(mihomoApplyPorts))
   ipcMain.handle('mihomoProxyDelay', (_e, proxy, url, provider) =>
     ipcErrorWrapper(mihomoProxyDelay)(proxy, url, provider)
   )

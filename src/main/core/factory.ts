@@ -1,7 +1,7 @@
 import { getAppConfig } from '../config/app'
 import { getControledMihomoConfig } from '../config/mihomoStore'
 import { getProfile, getProfileStr, getProfileConfig } from '../config/profileStore'
-import { PORT_KEYS, resolvePorts } from '../config/ports'
+import { PORT_KEYS, isPort, resolvePorts } from '../config/ports'
 import { triggerSysProxy } from '../sys/sysproxy'
 import { mihomoProfileWorkDir, mihomoWorkConfigPath, rulePath } from '../utils/dirs'
 import { parseYaml, stringifyYaml } from '../utils/yaml'
@@ -163,13 +163,19 @@ function processRulesWithOffset(ruleStrings: string[], currentRules: string[], i
 // A startup and a settings change may both target the same working file.
 let generation: Promise<unknown> = Promise.resolve()
 
-export function generateProfile(): Promise<{ logLevel: LogLevel }> {
+interface GeneratedProfile {
+  logLevel: LogLevel
+  // what the core listens on with this config, 0 for a closed port
+  ports: Record<MihomoPortKey, number>
+}
+
+export function generateProfile(): Promise<GeneratedProfile> {
   const run = generation.then(buildProfile)
   generation = run.catch(() => {})
   return run
 }
 
-async function buildProfile(): Promise<{ logLevel: LogLevel }> {
+async function buildProfile(): Promise<GeneratedProfile> {
   const { current } = await getProfileConfig()
   const appConfig = await getAppConfig()
   const {
@@ -291,6 +297,9 @@ async function buildProfile(): Promise<{ logLevel: LogLevel }> {
     profile['tproxy-port'] = 0
     profile['mixed-port'] = 0
   }
+  const runtimePorts = Object.fromEntries(
+    PORT_KEYS.map((key) => [key, isPort(profile[key]) ? profile[key] : 0])
+  ) as Record<MihomoPortKey, number>
 
   await cleanProfile(profile)
 
@@ -316,7 +325,7 @@ async function buildProfile(): Promise<{ logLevel: LogLevel }> {
   ) {
     await triggerSysProxy(true, appConfig.onlyActiveDevice ?? false).catch(() => {})
   }
-  return { logLevel: logLevel.value }
+  return { logLevel: logLevel.value, ports: runtimePorts }
 }
 
 async function cleanProfile(profile: MihomoConfig): Promise<void> {

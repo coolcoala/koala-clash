@@ -1,4 +1,4 @@
-import { mihomoHotReloadConfig, triggerSysProxy, updateTrayIcon } from '@renderer/utils/ipc'
+import { mihomoApplyPorts, triggerSysProxy, updateTrayIcon } from '@renderer/utils/ipc'
 
 interface ConnectionDeps {
   appConfig?: AppConfig
@@ -46,12 +46,12 @@ export async function setConnectionEnabled(enable: boolean, deps: ConnectionDeps
 
   if (enable) {
     if (mainSwitchMode === 'tun') {
+      // The same patch opens the ports, the core needs no reload
       await patchControledMihomoConfig({ tun: { enable: true } })
-      await mihomoHotReloadConfig()
     } else {
       if (isConnectionSwitchBlocked(appConfig, mixedPort)) return
       await patchAppConfig({ proxyMode: true })
-      await mihomoHotReloadConfig()
+      await mihomoApplyPorts()
       if (writeSysProxy) {
         await triggerSysProxy(true, onlyActiveDevice)
       }
@@ -67,9 +67,7 @@ export async function setConnectionEnabled(enable: boolean, deps: ConnectionDeps
         await triggerSysProxy(false, onlyActiveDevice)
       }
       await patchAppConfig({ proxyMode: false })
-    }
-    if (tunWasEnabled || proxyModeWasEnabled) {
-      await mihomoHotReloadConfig()
+      await mihomoApplyPorts()
     }
   }
   window.electron.ipcRenderer.send('updateTrayMenu')

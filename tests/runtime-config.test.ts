@@ -8,12 +8,16 @@ import {
   getSkippedRules
 } from '../src/main/core/runtimeConfig'
 
-const { readSource, write } = vi.hoisted(() => ({ readSource: vi.fn(), write: vi.fn() }))
+const { readSource, write, appConfig } = vi.hoisted(() => ({
+  readSource: vi.fn(),
+  write: vi.fn(),
+  appConfig: vi.fn(async () => ({}))
+}))
 vi.mock('../src/main/config/profileStore', () => ({
   getProfileConfig: async () => ({ current: 'test' }),
   getProfileStr: readSource
 }))
-vi.mock('../src/main/config/app', () => ({ getAppConfig: async () => ({}) }))
+vi.mock('../src/main/config/app', () => ({ getAppConfig: appConfig }))
 vi.mock('../src/main/sys/sysproxy', () => ({}))
 vi.mock('../src/main/config/mihomoStore', () => ({
   getControledMihomoConfig: async () => ({})
@@ -57,4 +61,12 @@ it('serializes builds, reads each input once and publishes only complete writes'
   expect(getSkippedRules()).toBe(lastRules)
   await generateProfile()
   expect((await getRuntimeConfig())?.mode).toBe('direct')
+})
+
+it('returns the ports the core listens on, all closed while nothing is connected', async () => {
+  const closed = { port: 0, 'socks-port': 0, 'redir-port': 0, 'tproxy-port': 0, 'mixed-port': 0 }
+  readSource.mockResolvedValue('mixed-port: 7890\nsocks-port: 99999\n')
+  expect((await generateProfile()).ports).toEqual(closed)
+  appConfig.mockResolvedValueOnce({ proxyMode: true })
+  expect((await generateProfile()).ports).toEqual({ ...closed, 'mixed-port': 7890 })
 })

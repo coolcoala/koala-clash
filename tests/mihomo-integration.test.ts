@@ -2,9 +2,11 @@ import { existsSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { createServer } from 'node:net'
 import { expect, it, vi } from 'vitest'
 import { startCore, stopCore, parkForStatus } from '../src/main/core/manager'
 import {
+  mihomoApplyPorts,
   mihomoHotReloadConfig,
   mihomoVersion,
   mihomoProxies,
@@ -13,12 +15,16 @@ import {
   setMihomoConnectionsWanted
 } from '../src/main/core/mihomoApi'
 import { getCoreState } from '../src/main/core/status'
+import { patchControledMihomoConfig } from '../src/main/config/controledMihomo'
 import { defaultControledMihomoConfig } from '../src/main/utils/template'
 
 let folder: string
 const binary = resolve('extra/sidecar', process.platform === 'win32' ? 'mihomo.exe' : 'mihomo')
 const input = { ...defaultControledMihomoConfig, secret: 'koala-fixture-only' }
-const { messages } = vi.hoisted(() => ({ messages: vi.fn() }))
+const { messages, appConfig } = vi.hoisted(() => ({
+  messages: vi.fn(),
+  appConfig: { proxyMode: false }
+}))
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   ipcMain: { emit: vi.fn() },
@@ -26,6 +32,7 @@ vi.mock('electron', () => ({
 }))
 vi.mock('../src/main/utils/dirs', () => ({
   dataDir: () => folder,
+  controledMihomoConfigPath: () => join(folder, 'mihomo.yaml'),
   logPath: () => join(folder, 'test.log'),
   mihomoCorePath: () => binary,
   mihomoIpcPath: () =>
@@ -41,7 +48,7 @@ vi.mock('../src/main/windowState', () => ({ mainWindow: null, customTrayWindow: 
 vi.mock('../src/main/utils/safeSend', () => ({ safeSend: messages }))
 vi.mock('../src/main/service/manager', () => ({}))
 vi.mock('../src/main/service/api', () => ({}))
-vi.mock('../src/main/config/app', () => ({ getAppConfig: async () => ({ proxyMode: false }) }))
+vi.mock('../src/main/config/app', () => ({ getAppConfig: async () => appConfig }))
 vi.mock('../src/main/config/mihomoStore', () => ({ getControledMihomoConfig: async () => input }))
 vi.mock('../src/main/config/profileStore', () => ({
   getProfileConfig: async () => ({ current: 'test' }),
@@ -64,6 +71,14 @@ vi.mock('../src/main/sys/dns', () => ({ recoverDNS: vi.fn(), setPublicDNS: vi.fn
 vi.mock('../src/main/sys/sysproxy', () => ({}))
 vi.mock('../src/main/core/alphaCore', () => ({}))
 
+async function freePort(): Promise<number> {
+  const server = createServer()
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done))
+  const { port } = server.address() as { port: number }
+  await new Promise((done) => server.close(done))
+  return port
+}
+
 it.runIf(existsSync(binary))(
   'runs the bundled Mihomo core on isolated IPC, reloads rules and stops',
   async () => {
@@ -76,6 +91,18 @@ it.runIf(existsSync(binary))(
       expect((await mihomoProxies()).proxies['fixture-vision']).toBeDefined()
       expect(await parkForStatus(() => true)).toBe(false)
       expect((await mihomoConfig()).mode).toBe('rule')
+      // Ports change by PATCH, without a reload: closed while nothing is connected
+      const port = await freePort()
+      expect((await mihomoConfig())['mixed-port']).toBe(0)
+      await patchControledMihomoConfig({ 'mixed-port': port })
+      expect((await mihomoConfig())['mixed-port']).toBe(0)
+      appConfig.proxyMode = true
+      await mihomoApplyPorts()
+      expect((await mihomoConfig())['mixed-port']).toBe(port)
+      appConfig.proxyMode = false
+      await patchControledMihomoConfig({ tun: { enable: false } as MihomoTunConfig })
+      expect((await mihomoConfig())['mixed-port']).toBe(0)
+      expect((await mihomoConfig()).tun.enable).toBe(false)
       await setMihomoConnectionsWanted(true)
       await vi.waitFor(
         () => {
