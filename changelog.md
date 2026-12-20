@@ -1,3 +1,9 @@
+## 1.7.5
+
+- fixed bug with infinite loop
+- fixed bug with alpha core
+- other bugfixes
+
 ## 1.7.4
 
 - bugfixes
